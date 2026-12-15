@@ -292,11 +292,26 @@ impl App {
         self.record_control(&crate::app::Action::Knob(id));
     }
 
-    /// A control moved (a channel's volume or pan knob, a mixer track's fader, pan, separation, equaliser or slot mix
-    /// knob, the tempo): while recording automation its value goes into the current pattern as a control point at the
-    /// playback position, in the setting's own unit (spec §2 Taking automation).
+    /// A control moved (a channel's volume, pan or pitch, a mixer track's fader, pan, separation, equaliser, send or
+    /// slot mix knob, the rack's swing, mixer box or LED, the tempo): while recording automation its value goes into the
+    /// current pattern as a control point at the playback position, in the setting's own unit (spec §2 Taking
+    /// automation).
     pub fn record_control(&mut self, a: &crate::app::Action) {
         let Some((kind, value)) = point_of(&self.state, a) else { return };
+        self.record_automation_value(kind, value);
+    }
+
+    /// A channel's pitch knob moved (`Request::PitchCents` in its plugin window; the rack has no pitch knob): as
+    /// [`App::record_control`] for the channel's pitch control points.
+    pub fn record_channel_pitch(&mut self, row: usize) {
+        let Some(c) = self.state.session.project.channels.get(row) else { return };
+        let kind = os_model::target::channel(c.index, os_model::target::CHANNEL_PITCH);
+        let value = c.pitch_cents;
+        self.record_automation_value(kind, value);
+    }
+
+    /// Writes control point `kind` at its present stored `value` while recording automation.
+    fn record_automation_value(&mut self, kind: u32, value: i32) {
         self.start_on_input(Opt::Automation);
         if self.rec_live(Opt::Automation) {
             self.record_point(kind, value);
@@ -404,8 +419,8 @@ pub fn held_notes(s: &State, now: f64) -> Vec<Note> {
 }
 
 /// The control point a control's present value makes: its target word and the value in the setting's own unit (spec:
-/// audio/automation.md "Pattern control points"). The main volume and pitch are not recorded (FL recorded nothing for
-/// the main volume).
+/// audio/automation.md "Pattern control points"). The main volume and main pitch are not recorded (FL recorded
+/// nothing for the main volume).
 fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
     use crate::app::Action;
     use os_model::target;
@@ -419,11 +434,21 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
         Action::Fader(t) => (target::mixer(t, target::MIXER_VOLUME), r(track(t)?.volume.unwrap_or(0.8) * 16000.0)),
         Action::Knob(KnobId::MixPan(t)) => (target::mixer(t, target::MIXER_PAN), r(track(t)?.pan.unwrap_or(0.0) * 6400.0)),
         Action::Knob(KnobId::MixSep(t)) => (target::mixer(t, target::MIXER_SEPARATION), r(track(t)?.stereo_separation.unwrap_or(0.0) * 64.0)),
+        Action::Knob(KnobId::Send(t, d)) => (target::send(t, d), r(crate::edit::mixer::send(&s.session, t, d)? * 16000.0)),
         Action::Knob(KnobId::SlotMix(t, k)) => (target::slot(t, k.min(9), target::SLOT_MIX), r(track(t)?.slot_mix[usize::from(k.min(9))] * 12800.0)),
         Action::Knob(KnobId::Eq(t, b, f)) => {
             let (b, f) = (b.min(2), f.min(2));
             let id = [target::EQ_GAIN, target::EQ_FREQ, target::EQ_WIDTH][usize::from(f)] + b;
             (target::mixer(t, id), track(t)?.eq[usize::from(b)][usize::from(f)])
+        }
+        Action::Knob(KnobId::Swing) => (target::MAIN_SWING, r(f64::from(s.knob(KnobId::Swing)) * 128.0)),
+        Action::RackMixer(row) => {
+            let c = s.session.project.channels.get(row)?;
+            (target::channel(c.index, target::CHANNEL_MIXER_TRACK), i32::from(c.mixer_track))
+        }
+        Action::ChannelEnable(row) => {
+            let c = s.session.project.channels.get(row)?;
+            (target::channel(c.index, target::CHANNEL_ON), i32::from(c.enabled))
         }
         Action::Tempo => (target::TEMPO, r(s.tempo() * 1000.0)),
         _ => return None,
@@ -711,6 +736,9 @@ mod tests {
         app.record_control(&Action::Tempo);
         app.record_param(target::slot_param(1, 2, 0), (-64.0, 64.0), 0.75);
         app.record_param(target::slot_param(1, 2, 1), (0.0, 1.0), 0.25);
+        app.state.set_knob(KnobId::Send(1, 2), 0.4);
+        app.record_knob(KnobId::Send(1, 2));
+        app.state.set_knob(KnobId::Swing, 0.5);
         app.record_knob(KnobId::Swing);
         let points = |app: &App| {
             let p = app.state.session.project.pattern(app.state.pattern()).map(|p| p.controls.clone()).unwrap_or_default();
@@ -724,11 +752,125 @@ mod tests {
                 (48, target::TEMPO, 150_000),
                 (48, target::slot_param(1, 2, 0), 32),
                 (48, target::slot_param(1, 2, 1), 16384),
+                (48, target::send(1, 2), 6400),
+                (48, target::MAIN_SWING, 64),
             ]
         );
+        // A send knot with no route is not a control the engine plays: nothing is recorded for it.
+        app.record_knob(KnobId::Send(1, 4));
+        assert_eq!(points(&app).len(), 7);
         stop(&mut app);
         crate::history_ui::undo(&mut app.state);
         assert_eq!(points(&app), []);
+    }
+
+    /// The channel rack's controls recorded while playing: a channel's switch (its LED), its mixer box, the main
+    /// swing knob and the channel pitch knob of its plugin window's strip, each as a control point at the playback
+    /// position in its own unit.
+    #[test]
+    fn records_rack_controls_and_channel_pitch() {
+        use os_model::target;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = app();
+        app.state.z = vec![crate::app::Win::ChannelRack];
+        app.toggle_record();
+        app.paint(&mut c, None);
+        let ch = app.state.session.project.channels[1].index;
+
+        // Click the LED off at tick 24.
+        app.state.session.transport.pretend_at(24.0, false);
+        app.record_tick();
+        let led = hit_rect(&app, &Action::ChannelEnable(1));
+        app.mouse_move(led.cx(), led.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert!(!app.state.session.project.channels[1].enabled);
+
+        // Wheel the mixer box up one track at tick 48.
+        app.state.session.transport.pretend_at(48.0, false);
+        app.record_tick();
+        app.paint(&mut c, None);
+        let box_ = hit_rect(&app, &Action::RackMixer(1));
+        app.mouse_move(box_.cx(), box_.cy());
+        let track0 = app.state.session.project.channels[1].mixer_track;
+        app.wheel(0.0, 1.0, false, false);
+        let track = app.state.session.project.channels[1].mixer_track;
+        assert_eq!(track, track0 + 1);
+
+        // Wheel the main swing knob at tick 72.
+        app.state.session.transport.pretend_at(72.0, false);
+        app.record_tick();
+        app.paint(&mut c, None);
+        let swing_hit = hit_rect(&app, &Action::Knob(KnobId::Swing));
+        app.mouse_move(swing_hit.cx(), swing_hit.cy());
+        app.wheel(0.0, 1.0, false, false);
+        let swing = app.state.session.project.swing.unwrap_or(0);
+        assert!(swing > 0);
+
+        // Move the plugin window strip's pitch knob at tick 96.
+        app.state.session.transport.pretend_at(96.0, false);
+        app.record_tick();
+        app.state.session.project.get_mut().channels[1].pitch_cents = -700;
+        app.record_channel_pitch(1);
+
+        let points = |app: &App| -> Vec<(u32, u32, i32)> {
+            app.state.session.project.pattern(app.state.pattern()).map_or(vec![], |p| p.controls.iter().map(|c| (c.position, c.kind, c.value)).collect())
+        };
+        let points = points(&app);
+        assert!(points.contains(&(24, target::channel(ch, target::CHANNEL_ON), 0)), "{points:?}");
+        assert!(points.contains(&(48, target::channel(ch, target::CHANNEL_MIXER_TRACK), i32::from(track))), "{points:?}");
+        assert!(points.contains(&(72, target::MAIN_SWING, i32::from(swing))), "{points:?}");
+        assert!(points.contains(&(96, target::channel(ch, target::CHANNEL_PITCH), -700)), "{points:?}");
+        stop(&mut app);
+    }
+
+    /// The channel strip of a plugin window (`Request`): switch, volume, pan, pitch and mixer track each apply and,
+    /// while recording automation, write their control point in the setting's own unit; other requests record nothing.
+    #[test]
+    fn records_channel_strip_requests() {
+        use crate::editor_host::Request;
+        use os_model::target;
+        let mut app = app();
+        app.toggle_record();
+        let ch = app.state.session.project.channels[1].index;
+        let points = |app: &App| -> Vec<(u32, u32, i32)> {
+            app.state.session.project.pattern(app.state.pattern()).map_or(vec![], |p| p.controls.iter().map(|c| (c.position, c.kind, c.value)).collect())
+        };
+        let at = |app: &mut App, tick: f64| {
+            app.state.session.transport.pretend_at(tick, false);
+            app.record_tick();
+        };
+
+        at(&mut app, 24.0);
+        app.channel_strip_request(Request::Volume(1, 0.5));
+        assert_eq!(app.state.session.project.channels[1].volume, 0.5);
+        at(&mut app, 48.0);
+        app.channel_strip_request(Request::Pan(1, 0.25));
+        assert_eq!(app.state.session.project.channels[1].pan, 0.25);
+        at(&mut app, 72.0);
+        app.channel_strip_request(Request::PitchCents(1, -700));
+        assert_eq!(app.state.session.project.channels[1].pitch_cents, -700);
+        at(&mut app, 96.0);
+        app.channel_strip_request(Request::Track(1, 4));
+        assert_eq!(app.state.session.project.channels[1].mixer_track, 4);
+        at(&mut app, 120.0);
+        app.channel_strip_request(Request::ToggleOn(1));
+        assert!(!app.state.session.project.channels[1].enabled);
+        assert_eq!(
+            points(&app),
+            [
+                (24, target::channel(ch, target::CHANNEL_VOLUME), 6400),
+                (48, target::channel(ch, target::CHANNEL_PAN), 8000),
+                (72, target::channel(ch, target::CHANNEL_PITCH), -700),
+                (96, target::channel(ch, target::CHANNEL_MIXER_TRACK), 4),
+                (120, target::channel(ch, target::CHANNEL_ON), 0),
+            ]
+        );
+        // Requests that are not a channel setting record nothing.
+        app.channel_strip_request(Request::RunEnd);
+        app.channel_strip_request(Request::PitchRange(1, 12));
+        assert_eq!(points(&app).len(), 5);
+        stop(&mut app);
     }
 
     /// The option buttons switch their settings and say so in their hints; Start on input and Recording precount have
