@@ -2804,12 +2804,11 @@ impl App {
                     }
                     // The channel's controls in a plugin window's strip or card: undo steps, a drag or a run of wheel
                     // notches of one knob one step (`control::run_edit`).
-                    Request::ToggleOn(row) => {
-                        crate::rack::toggle_on(&mut self.state, row)
-                    }
-                    Request::Volume(row, v) => self.channel_control(row, ChannelControl::Volume, |c| c.volume = v),
-                    Request::Pan(row, v) => self.channel_control(row, ChannelControl::Pan, |c| c.pan = v),
-                    Request::PitchCents(row, v) => self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v),
+                    r @ (Request::ToggleOn(_)
+                    | Request::Volume(..)
+                    | Request::Pan(..)
+                    | Request::PitchCents(..)
+                    | Request::Track(..)) => self.channel_strip_request(r),
                     Request::PitchRange(row, r) => {
                         crate::mixer::track_ids(&mut self.state);
                         if let Some(id) = self.state.session.project.channels.get(row).map(|c| c.id.0) {
@@ -2821,10 +2820,6 @@ impl App {
                                 self.state.message = Some(e);
                             }
                         }
-                    }
-                    Request::Track(row, t) => {
-                        let max = crate::mixer::max_insert(&self.state.session.project);
-                        self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
                     }
                     Request::RunEnd => self.state.session.history.end_gesture_run(),
                     Request::ShowTrack(row) => {
@@ -2890,6 +2885,37 @@ impl App {
             self.state.session.history.end_gesture_run();
         }
         self.wheel_at = Some(now);
+    }
+
+    /// A channel's controls in a plugin window's strip or card: its switch, volume, pan, pitch and mixer track. Each is
+    /// an undo step and, while recording automation, its control point (spec: audio/automation.md "Pattern control
+    /// points").
+    pub(crate) fn channel_strip_request(&mut self, r: crate::editor_host::Request) {
+        use crate::editor_host::Request;
+        match r {
+            Request::ToggleOn(row) => {
+                crate::rack::toggle_on(&mut self.state, row);
+                self.record_control(&Action::ChannelEnable(row));
+            }
+            Request::Volume(row, v) => {
+                self.channel_control(row, ChannelControl::Volume, |c| c.volume = v);
+                self.record_knob(crate::knobs::KnobId::ChanVol(row));
+            }
+            Request::Pan(row, v) => {
+                self.channel_control(row, ChannelControl::Pan, |c| c.pan = v);
+                self.record_knob(crate::knobs::KnobId::ChanPan(row));
+            }
+            Request::PitchCents(row, v) => {
+                self.channel_control(row, ChannelControl::Pitch, |c| c.pitch_cents = v);
+                self.record_channel_pitch(row);
+            }
+            Request::Track(row, t) => {
+                let max = crate::mixer::max_insert(&self.state.session.project);
+                self.channel_control(row, ChannelControl::Track, |c| c.mixer_track = t.min(max));
+                self.record_control(&Action::RackMixer(row));
+            }
+            _ => {}
+        }
     }
 
     /// Control `which` of the channel on row `row` changed by `f` (a plugin window's strip or card, the rack's mixer
@@ -6032,6 +6058,7 @@ impl App {
                     let v = (i32::from(v0) + ((y0 - y) / crate::rack::MIXER_DRAG).round() as i32).clamp(0, i32::from(crate::mixer::max_insert(&self.state.session.project))) as u16;
                     if self.state.session.project.channels.get(ch).is_some_and(|c| c.mixer_track != v) {
                         self.channel_control(ch, ChannelControl::Track, |c| c.mixer_track = v);
+                        self.record_control(&Action::RackMixer(ch));
                         self.state.session.dirty = true;
                     }
                     self.hint = Cow::Owned(format!("Target mixer track: {}", views::rack::insert_name(v)));
@@ -7959,6 +7986,9 @@ impl App {
                 if let Some(now) = self.state.session.project.channels.get(i).map(|c| c.mixer_track) {
                     let v = (i32::from(now) + d).clamp(0, i32::from(max)) as u16;
                     self.channel_control(i, ChannelControl::Track, |c| c.mixer_track = v);
+                    if v != now {
+                        self.record_control(&Action::RackMixer(i));
+                    }
                     self.hint = Cow::Owned(format!("Target mixer track: {}", views::rack::insert_name(v)));
                     self.state.session.dirty = true;
                 }
@@ -9588,13 +9618,18 @@ impl App {
                 }
             }
             Action::ChannelEnable(i) => {
-                let s = &mut self.state;
-                if ctrl || alt {
-                    rk::solo(s, i);
-                } else if shift {
-                    s.message = rk::lock(s, i).or(s.message.take());
-                } else {
-                    rk::toggle_mute(s, i);
+                {
+                    let s = &mut self.state;
+                    if ctrl || alt {
+                        rk::solo(s, i);
+                    } else if shift {
+                        s.message = rk::lock(s, i).or(s.message.take());
+                    } else {
+                        rk::toggle_mute(s, i);
+                    }
+                }
+                if !(ctrl || alt || shift) {
+                    self.record_control(a);
                 }
             }
             Action::Step(i, k) => self.rack_step(i, k, false),
@@ -19025,6 +19060,7 @@ mod tests {
             let auto = app.automation_target(&Action::Knob(k)).unwrap_or_else(|| panic!("{k:?} has a target"));
             assert_eq!((auto.0, auto.1.as_str()), (tgt, name), "{k:?}");
             assert!((auto.2 - v).abs() < 1e-6, "{k:?}: {}", auto.2);
+            assert!(crate::events::menu_item(Some(&auto), None).enabled, "{k:?}: Edit automation opens");
             let made = pl::create_automation(&mut app.state, tgt, &auto.1, auto.2);
             assert_eq!(app.state.session.project.channels.iter().find(|c| c.index == made).and_then(|c| c.name.as_deref()), Some(name));
             let clip = app.state.session.project.automation(made).unwrap();

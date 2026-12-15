@@ -947,6 +947,30 @@ mod tests {
         assert!(!open(s, 0x4000_0000, "Main volume", 0.5, None), "no events for it");
     }
 
+    /// A send level's events open in the editor on the send's own scale and turn into an automation clip linked to
+    /// that send; the send's control points leave the pattern.
+    #[test]
+    fn send_events_open_and_turn_into_a_linked_clip() {
+        use os_model::target;
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        let send = target::send(1, 2);
+        assert!(open(&mut app.state, send, "Bus 1 - To Bus 2", 0.4, None));
+        assert_eq!(app.state.events.range, (0.0, 16000.0));
+        draw(&mut app.state, (0, 0.25), (24, 0.75), 24);
+        assert_eq!(points(&app.state), vec![(0, 4000), (24, 12000)]);
+        let rows = app.state.session.project.channels.len();
+        let m = app.events_cmd(EvCmd::TurnIntoClip);
+        assert!(m.as_deref().is_some_and(|m| m.starts_with("Created automation clip")), "{m:?}");
+        let ch = app.state.session.project.channels.last().expect("clip channel");
+        assert_eq!(app.state.session.project.channels.len(), rows + 1);
+        assert_eq!(ch.kind, os_model::ChannelKind::Automation);
+        let a = app.state.session.project.automation(ch.index).expect("automation clip");
+        assert_eq!(a.targets, vec![send]);
+        assert_eq!(a.points.iter().map(|p| (p.beat, p.value)).collect::<Vec<_>>(), vec![(0.0, 0.25), (0.25, 0.75)]);
+        assert!(points(&app.state).is_empty(), "the send's events leave the pattern");
+    }
+
     /// Interpolate, Duplicate, Insert and Delete space (spec §1, §4).
     #[test]
     fn interpolate_duplicate_and_space() {

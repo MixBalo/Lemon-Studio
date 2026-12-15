@@ -5486,11 +5486,11 @@ fn ctl_to(kind: u32) -> CtlTo {
 
 /// The automation level (0..1) a point's value in its setting's own unit stands for: the inverse of what a clip's
 /// level becomes (`Engine::auto_value`; spec: audio/automation.md "Pattern control points"). `None` for the targets a
-/// point does not move (a send's unit is not measured).
+/// point does not move.
 fn point_level(t: Target, value: i32) -> Option<f64> {
     let v = f64::from(value);
     Some(match t {
-        Target::MixerVolume(_) => v / 16000.0,
+        Target::MixerVolume(_) | Target::MixerSend(..) => v / 16000.0,
         Target::MixerPan(_) => (v / 6400.0 + 1.0) / 2.0,
         Target::MixerSeparation(_) => (v / 64.0 + 1.0) / 2.0,
         Target::MixerEq(_, _, 0) => (v / 1800.0 + 1.0) / 2.0,
@@ -6751,21 +6751,25 @@ mod tests {
         assert!((e.channels[0].volume - laws::channel_gain(0.78125)).abs() < 1e-12, "back before the point");
     }
 
-    /// Control points on a mixer track's volume, a slot's mix level and the tempo set them in their own units from
-    /// their tick on; seeking back before them puts the track's own values back (spec: audio/automation.md "Pattern
-    /// control points").
+    /// Control points on a mixer track's volume, a send level, a slot's mix level and the tempo set them in their own
+    /// units from their tick on; seeking back before them puts the track's own values back (spec:
+    /// audio/automation.md "Pattern control points").
     #[test]
     fn points_set_mixer_values_and_the_tempo() {
         use os_model::target;
         let point = |position: u32, kind: u32, value: i32| ControlPoint { id: os_model::Id::NONE, position, kind, value };
         let mut p = project(vec![long_note(0, 384, 0)], vec![]);
         p.mixer = (0..3).map(os_model::MixerTrack::new).collect();
+        p.mixer[1].routes = vec![0, 2];
+        p.mixer[1].send_levels = vec![(2, 0.0)];
         p.patterns[0].controls = vec![
             point(24, target::mixer(1, target::MIXER_VOLUME), 8000),
+            point(24, target::send(1, 2), 8000),
             point(24, target::mixer(2, target::MIXER_PAN), -3200),
             point(24, target::slot(1, 2, target::SLOT_MIX), 6400),
             point(48, target::TEMPO, 150_000),
         ];
+        assert_eq!(point_level(target::Target::MixerSend(1, 2), 8000), Some(0.5));
         let mut lib = SampleLibrary::new(None);
         let mut e = Engine::new(&p, &mut lib, 44100, PlayMode::Pattern(1));
         let mut out = vec![0.0f32; 512];
@@ -6773,6 +6777,8 @@ mod tests {
             e.process(&mut out);
         }
         assert_eq!((e.tracks[1].vol, e.tracks[2].pan, e.tracks[1].slot_mix[2]), (8000, -3200, 6400));
+        let send = |e: &Engine| e.tracks[1].routes.iter().find(|r| r.dest == 2).map(|r| r.gain);
+        assert_eq!(send(&e), Some(os_dsp::mixer::send_gain(8000)), "the send point is its level in the send's own unit");
         assert_eq!(e.tempo, 130.0);
         while e.tick < 50 {
             e.process(&mut out);
@@ -6780,6 +6786,7 @@ mod tests {
         assert_eq!(e.tempo, 150.0);
         e.seek(0);
         assert_eq!((e.tracks[1].vol, e.tracks[1].slot_mix[2]), (12800, 12800), "back before the points");
+        assert_eq!(send(&e), Some(0.0), "back to the stored send level");
     }
 
     fn song(notes: Vec<Note>, clips: Vec<os_model::Clip>) -> Project {

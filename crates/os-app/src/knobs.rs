@@ -296,6 +296,7 @@ impl crate::app::App {
             Control::Knob(id) => {
                 s.reset_knob(id);
                 self.hint = Cow::Owned(s.knob_text(id));
+                self.record_knob(id);
             }
             Control::Fader(t) => {
                 let v = os_model::MixerTrack::new(t).volume.unwrap_or(0.8);
@@ -310,6 +311,7 @@ impl crate::app::App {
                     }
                 }
                 self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
+                self.record_control(&crate::app::Action::Fader(t));
             }
             Control::ChanPitch(row) => {
                 crate::mixer::track_ids(s);
@@ -321,6 +323,7 @@ impl crate::app::App {
                     if let Err(e) = crate::control_ui::command(s, "Channel pitch", None, vec![c]) {
                         s.message = Some(e);
                     }
+                    self.record_channel_pitch(row);
                 }
             }
             Control::Slider(label) => {

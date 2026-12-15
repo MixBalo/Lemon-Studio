@@ -2724,7 +2724,7 @@ pub mod target {
         Some(match t {
             Target::ChannelVolume(_) | Target::ChannelPan(_) | Target::SlotMix(..) => (0.0, 12800.0),
             Target::ChannelPitch(_) => (-4800.0, 4800.0),
-            Target::MixerVolume(_) => (0.0, 16000.0),
+            Target::MixerVolume(_) | Target::MixerSend(..) => (0.0, 16000.0),
             Target::MixerPan(_) => (-6400.0, 6400.0),
             Target::MixerSeparation(_) => (-64.0, 64.0),
             Target::MixerEq(_, _, 0) => (-1800.0, 1800.0),
@@ -3020,6 +3020,7 @@ pub mod target {
             assert_eq!(point_range(Target::MainSwing), Some((0.0, 128.0)));
             assert_eq!(point_range(Target::ChannelOn(0)), Some((0.0, 1.0)));
             assert_eq!(point_range(Target::ChannelMixerTrack(0)), Some((0.0, 500.0)));
+            assert_eq!(point_range(Target::MixerSend(3, 5)), Some((0.0, 16000.0)));
 
             // Main swing: v × 128 to the nearest step.
             for (v, swing) in [(0.25, 32), (0.333, 43), (0.01, 1), (1.0, 128), (0.0, 0), (0.5, 64)] {
