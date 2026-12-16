@@ -1416,6 +1416,46 @@ mod tests {
     use crate::app::{Action, App};
     use os_ui::Canvas;
 
+    /// Scrolled down, a row reaches up under the tabs (and the search box): clicking a tab there switches the tab
+    /// instead of clicking the row drawn under it (Discord 2026-12-16).
+    #[test]
+    fn scrolled_rows_leave_the_tabs_clickable() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let names: Vec<String> = (0..40).map(|i| format!("Sample {i:02}.wav")).collect();
+        let files: Vec<&str> = names.iter().map(String::as_str).collect();
+        let dir = folder("browser_tabs_scrolled", &files);
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        app.state.browser_folders.push(dir.clone());
+        app.state.browser_open.insert(view::disk_key(&dir));
+        app.state.browser_scroll = 40.0;
+        app.paint(&mut c, None);
+        let tab = app.hits.iter().rev().find(|h| h.action == Action::BrowserTab(1)).expect("tab").rect;
+        // A row reaches up over the tab's middle, yet the tab is what the pointer finds there.
+        let rows = view::rows(&app.state);
+        let list_top = view::list_top(&app.state);
+        let over = rows.iter().enumerate().any(|(i, _)| {
+            let y = list_top + view::ROW_H * i as f32 - app.state.browser_scroll;
+            y <= tab.cy() && y + view::ROW_H > tab.cy()
+        });
+        assert!(over, "a row sits over the tab: the list scrolled far enough");
+        app.mouse_move(tab.cx(), tab.cy());
+        app.paint(&mut c, None);
+        assert_eq!(app.top_hit(tab.cx(), tab.cy()).map(|h| &h.action), Some(&Action::BrowserTab(1)));
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.browser_tab, 1, "the tab took the click, not the row under it");
+        assert_eq!(app.state.browser_scroll, 0.0);
+        // The row's own hit stops at the list's top: no row takes a press above it.
+        app.state.browser_tab = 0;
+        app.state.browser_scroll = 40.0;
+        app.paint(&mut c, None);
+        let row_hits: Vec<Rect> = app.hits.iter().filter(|h| matches!(h.action, Action::BrowserRow(_))).map(|h| h.rect).collect();
+        assert!(row_hits.iter().all(|r| r.y >= list_top), "no row hit reaches above the list: {row_hits:?}");
+        assert!(row_hits.iter().any(|r| r.y == list_top), "the first row is cut at the list's top");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Options > Show icons and text on tabs ▸ (spec §4): Auto is icons at the default width (the names don't fit),
     /// Text gives each tab a quarter of the strip, Icons the 36 px tabs again; one of the three is marked.
     #[test]

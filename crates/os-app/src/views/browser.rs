@@ -1034,7 +1034,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             Item::Param(key, index) if ui.hovering(rect) => crate::params_ui::row_hint(s, key, index),
             _ => row.label.clone(),
         };
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
+        // Only the part inside the list takes the pointer: a row scrolled part way under the tabs (or the search box,
+        // or the info panel) leaves what is drawn over its hidden part clickable (Discord 2026-12-16).
+        let hov = ui.hit_in(list, rect, Action::BrowserRow(i), hint);
         if sel == Some(row.key.as_str()) || hov || crate::browser_pick::selected(s, &row.key) {
             ui.c.fill_rect(rect, t.browser_row_hi);
         }
