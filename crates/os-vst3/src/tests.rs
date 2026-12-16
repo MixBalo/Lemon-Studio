@@ -700,6 +700,38 @@ mod separate {
         assert_eq!(c[3].3, 96000 + 4096);
     }
 
+    /// Issue #515: a VST 3 plug-in whose controller lists the tuning note expression takes each note's tuning, so
+    /// the engine does not move its keys (a keymapped instrument picks its zone by the key, not the fine pitch).
+    /// Without it, one that maps pitch bend bends instead; one with neither is moved.
+    #[test]
+    fn tuning_expression_decides_whether_tuning_is_taken() {
+        let probe = Arc::new(Probe::default());
+        probe.tuning.store(true, Ordering::Release);
+        probe.bend.store(true, Ordering::Release);
+        {
+            let (_m, mut p) = instance(&probe);
+            assert!(p.takes_tuning(), "the controller lists the tuning expression");
+            assert!(!p.tunes_by_bend(), "tuning wins over pitch bend");
+            // A tuning goes to the note as its tuning expression, not as a MIDI pitch bend.
+            Instrument::note_on(&mut p, 0, 60, 1.0);
+            Instrument::tune(&mut p, 0, 60, 2.0);
+            let tuned = p.queue.iter().filter(|n| n.kind == NoteKind::Tune).count();
+            assert_eq!(tuned, 1, "the tuning is queued as a note expression");
+            assert!(p.auto.is_empty(), "no pitch-bend parameter change: {:?}", p.auto);
+        }
+        probe.tuning.store(false, Ordering::Release);
+        {
+            let (_m, p) = instance(&probe);
+            assert!(!p.takes_tuning(), "no tuning expression listed");
+            assert!(p.tunes_by_bend(), "it maps pitch bend, so it bends");
+        }
+        probe.bend.store(false, Ordering::Release);
+        {
+            let (_m, p) = instance(&probe);
+            assert!(!p.takes_tuning() && !p.tunes_by_bend(), "neither: the engine moves its keys");
+        }
+    }
+
     #[test]
     fn teardown_follows_the_documented_order() {
         let probe = Arc::new(Probe::default());
