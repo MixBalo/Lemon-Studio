@@ -2000,6 +2000,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
     if ctrl {
         let msg = match key {
             Key::Character(c) if letter(c, "l") && alt => run(app, MCmd::SelectSources(n)),
+            Key::Character(c) if letter(c, "e") && !alt && !app.shift => run(app, MCmd::AudioEditor(n)),
             Key::Character(c) if letter(c, "l") => {
                 let spread = app.shift;
                 run(app, MCmd::RouteChannels { dst: n, spread })
@@ -2036,7 +2037,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             }
             None
         }
-        Key::Character(c) if c.eq_ignore_ascii_case("s") && !alt => run(app, MCmd::Solo(n)),
+        Key::Character(c) if letter(c, "s") && !alt => run(app, MCmd::Solo(n)),
+        Key::Character(c) if letter(c, "e") && !alt && app.shift => run(app, MCmd::AudioEditorRecord(n)),
         _ => return false,
     };
     if msg.is_some() {
@@ -3165,6 +3167,17 @@ mod tests {
         assert!(key(&mut a, &Key::Character("s".into()), false, true));
         assert!(!track(&a.state.session, 7).unwrap().enabled, "Alt+S");
         assert!(!key(&mut a, &Key::Character("q".into()), true, false));
+        // Open audio editor (Ctrl+E) and Open audio editor and record (Shift+E), as the track menu shows them.
+        a.state.session.plugins.effects = crate::plugins::builtin_effects();
+        select(&mut a.state, 2, false);
+        assert!(key(&mut a, &Key::Character("e".into()), true, false));
+        assert_eq!(teslas(&a.state.session), [(2, 0)], "Ctrl+E");
+        assert!(!key(&mut a, &Key::Character("e".into()), false, false), "plain E is not a shortcut");
+        select(&mut a.state, 3, false);
+        a.shift = true;
+        assert!(key(&mut a, &Key::Character("E".into()), false, false));
+        a.shift = false;
+        assert_eq!(teslas(&a.state.session), [(2, 0), (3, 0)], "Shift+E adds the recording editor");
     }
 
     /// Moved and deleted tracks take their effects to their new numbers through saves (spec: flp/events/mixer.md

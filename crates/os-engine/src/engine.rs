@@ -7800,6 +7800,29 @@ mod tests {
         assert!(keys == [(127, true), (127, false)] && close(&got, 127, 5.0), "{keys:?} {got:?}");
     }
 
+    /// Issue #515: a note's fine pitch is its tuning, not a key moved to the nearest semitone, so a keymapped
+    /// instrument keeps its sample; only an instrument that ignores tunings has its key moved by it.
+    #[test]
+    fn note_fine_pitch_tunes_the_note_without_moving_its_key() {
+        let mut p = project(vec![Note { fine_pitch: 130, ..long_note(0, 96, 0) }], vec![]);
+        p.channels[0].kind = ChannelKind::Plugin;
+        let run = |tunes: bool| {
+            let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 48000, PlayMode::Pattern(1));
+            let log = Arc::new(std::sync::Mutex::new(TuneLog { tunes, ..TuneLog::default() }));
+            e.set_instrument(0, log.clone());
+            e.render_all(480);
+            let l = log.lock().unwrap();
+            (l.keys.clone(), l.tuned.clone())
+        };
+        let close = |got: &[(u8, f32)], key: u8, semitones: f32| got.len() == 1 && got[0].0 == key && (got[0].1 - semitones).abs() < 1e-3;
+        let (keys, got) = run(true);
+        assert!(keys == [(60, true), (60, false)], "{keys:?}");
+        assert!(close(&got, 60, 1.0), "a tuning of +100 cents on the written key: {got:?}");
+        let (keys, got) = run(false);
+        assert!(keys == [(61, true), (61, false)], "an instrument without tuning moves the key: {keys:?}");
+        assert!(got.is_empty(), "the whole semitone moved: {got:?}");
+    }
+
     /// A note held on a moved key keeps it: a channel pitch that changes while it sounds retunes it there, and its
     /// note off goes there, also when the engine goes away.
     #[test]

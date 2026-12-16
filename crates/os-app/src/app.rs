@@ -10149,6 +10149,8 @@ fn pattern_shortcut(key: &crate::keys::Key, ctrl: bool, shift: bool) -> Option<c
     let k = match key {
         // spec: ui/browser-commands.md §4
         Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("p") => return Some(Cmd::OpenInBrowser),
+        // Clone, as the PATTERNS menu shows it (views/menus.rs).
+        Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("c") => return Some(Cmd::Clone),
         Key::Named(k) => k,
         _ => return None,
     };
@@ -21993,8 +21995,8 @@ mod tests {
     }
 
     /// The playlist's tool letters switch its tools with Shift too, typing keyboard on or off (it takes the plain letters
-    /// as notes); Shift+T and Shift+Z keep Place loop and Zoom to selection (as the piano roll's, spec: ui/piano-keys.md
-    /// §4 rule 16).
+    /// as notes); Shift+C selects by selected source, and Shift+T and Shift+Z keep Place loop and Zoom to selection (as
+    /// the piano roll's, spec: ui/piano-keys.md §4 rule 16).
     #[test]
     fn playlist_shift_letters_switch_tools() {
         use crate::playlist::PlTool;
@@ -22032,7 +22034,6 @@ mod tests {
             (KeyCode::KeyE, "E", PlTool::Select),
             (KeyCode::KeyB, "B", PlTool::Paint),
             (KeyCode::KeyS, "S", PlTool::Slip),
-            (KeyCode::KeyC, "C", PlTool::Slice),
             (KeyCode::KeyD, "D", PlTool::Delete),
             (KeyCode::KeyY, "Y", PlTool::Playback),
             (KeyCode::KeyP, "P", PlTool::Draw),
@@ -22041,6 +22042,9 @@ mod tests {
             assert_eq!(app.state.playlist.tool, t, "typing keyboard on: Shift+{l}");
         }
         assert_eq!(app.state.piano.tool, piano, "the piano roll's tool stays");
+        // Shift+C is the ▸ Select menu's Select by selected source, not the Slice tool.
+        press(&mut app, KeyCode::KeyC, "C", true);
+        assert_eq!(app.state.playlist.tool, PlTool::Draw, "Shift+C selects by selected source, not the Slice tool");
         press(&mut app, KeyCode::KeyZ, "Z", true);
         press(&mut app, KeyCode::KeyT, "T", true);
         assert_eq!(app.state.playlist.tool, PlTool::Draw, "Shift+Z zooms, Shift+T places a loop");
@@ -23066,6 +23070,22 @@ mod tests {
         reset(&mut app);
         pl::run(&mut app, Cmd::Pattern(crate::patterns::Cmd::OpenInBrowser));
         check(&app, &drums);
+    }
+
+    /// Shift+Ctrl+C clones the current pattern, as the PATTERNS menu shows it (the playlist keeps the key for Make
+    /// unique, handled before the pattern shortcuts).
+    #[test]
+    fn patterns_clone_shortcut() {
+        use crate::keys::Key;
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.set_pattern(1);
+        app.state.z.retain(|&w| w != Win::Playlist);
+        app.shift = true;
+        app.key(&Key::Character("C".into()), true, false);
+        app.shift = false;
+        assert_eq!(app.state.pattern(), 2, "the clone is selected");
+        assert_eq!(app.state.session.project.patterns.len(), 2);
     }
 
     /// Toolbar utility and window buttons (spec: ui/toolbar-buttons.md §2): "left / right" hints with the key; Undo,
