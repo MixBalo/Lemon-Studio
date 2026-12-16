@@ -213,6 +213,9 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 ## ✅ Plugin hosting
 
 - CLAP, VST3 and VST2 instruments and effects, with their editors and saved state
+- A channel's fine pitch and pitch knobs tune a CLAP or VST 3 instrument's notes in place when the plugin takes the
+  tuning note expression, so a keymapped instrument plays the sample its key picks and bends it, rather than
+  snapping to a neighbouring key's zone (issue #515); a plugin without one bends by pitch bend, or has its keys moved
 - A plugin's right-click menu on a parameter offers "Create automation clip" (CLAP and VST3); a VST3 plugin that asks
   the host to show its menu gets one of Lemon Studio's own menus, docked or detached
 - The parameter menu (a parameter in the browser after "Browse parameters", TOOLS ▸ Last tweaked): create or edit
@@ -263,6 +266,8 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
   between runs, and a × clears the search
 - The browser's arrow keys, with the mouse over it: Up / Down select the row above / below, Right opens a folder and
   steps into it, Left closes it and goes to the parent; a sample the selection lands on plays, and Right plays it again
+- Scrolled down, the browser's rows stay inside the list: a click on the tabs, the search box or the info panel above
+  them goes to what is drawn there, never to the row scrolled under it
 - One menu entry per plugin installed in several formats (VST3, CLAP, VST2: your preferred format wins)
 - Presets in the plugin window's title bar: your own presets, then factory presets (compiled in for Lemon Studio's
   own plugins), stepped with the arrows or the wheel; Save preset as..., Rename, Delete and Browse presets
