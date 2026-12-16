@@ -2048,6 +2048,7 @@ impl Command {
                 } else {
                     None
                 };
+                let group = crate::projects::new_channel_group(&s.project);
                 let ch = os_model::Channel {
                     id: Id::NONE,
                     index,
@@ -2064,7 +2065,7 @@ impl Command {
                     sample_path: sample.clone().filter(|p| !p.is_empty()),
                     layer_children,
                     envelopes: Default::default(),
-                    rack: Default::default(),
+                    rack: os_model::ChannelRack { group, ..Default::default() },
                     misc: Default::default(),
                     sound: if kind == ChannelKind::AudioClip && sample.as_deref().is_some_and(|p| !p.is_empty()) { os_model::ChannelSound { sampler_flags: Some(os_model::ChannelSound::AUDIO_CLIP_FLAGS), ..Default::default() } } else { Default::default() },
                     lemon_icon: None,
