@@ -5176,6 +5176,7 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
         Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("m") => Cmd::Mute(!shift),
         Key::Character(c) if alt && !ctrl && shift && c.eq_ignore_ascii_case("t") => Cmd::AddSignature,
         Key::Character(c) if alt && !ctrl && c.eq_ignore_ascii_case("t") => Cmd::AddMarker,
+        Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("c") => Cmd::SelectSource,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("t") => Cmd::PlaceLoop,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("z") => Cmd::ZoomSelection,
         Key::Character(c) if shift && !ctrl && !alt && c.eq_ignore_ascii_case("m") => Cmd::StretchMode,
@@ -5204,7 +5205,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             return true;
         }
         // Tool letters; with Shift too, which the typing keyboard leaves alone (it takes the plain letters as notes).
-        // Shift+T and Shift+Z were taken above (as in the piano roll, spec: ui/piano-keys.md §4 rule 16).
+        // Shift+C, Shift+T and Shift+Z were taken above (the ▸ Select menu's Select by selected source, Place loop and
+        // Zoom to selection; as in the piano roll, spec: ui/piano-keys.md §4 rule 16).
         Key::Character(c) if !ctrl && !alt && (shift || !app.typing_on()) && PlTool::from_letter(c).is_some() => {
             Cmd::Tool(PlTool::from_letter(c).expect("checked"))
         }
@@ -5230,13 +5232,8 @@ pub fn key(app: &mut App, key: &crate::keys::Key, ctrl: bool, alt: bool) -> bool
             app.invalidate();
             return true;
         }
-        Key::Named(NamedKey::Enter) if ctrl => {
-            // Play from the song start.
-            app.state.set_song_mode(true);
-            app.state.session.song_pos = 0;
-            app.play_song_from(0);
-            return true;
-        }
+        // Select time around selection (the ▸ Select menu, playlist.rs `select_menu`).
+        Key::Named(NamedKey::Enter) if ctrl => Cmd::SelectTime,
         Key::Named(NamedKey::Escape) => {
             // Also closes menus and the picker (the global Escape).
             run(app, Cmd::Deselect);
@@ -6138,5 +6135,27 @@ mod tests {
         crate::history_ui::undo(&mut app.state);
         crate::history_ui::undo(&mut app.state);
         assert!(crate::edit::mixer::track(&app.state.session, t).unwrap().slot_cpu.iter().all(|c| c.threaded));
+    }
+
+    /// The ▸ Select menu's keys: Shift+C selects the current source's clips and Ctrl+Enter selects the time around the
+    /// selection. Shift+C is not the Slice tool and Ctrl+Enter does not start playback.
+    #[test]
+    fn select_menu_shortcuts() {
+        use crate::keys::{Key, NamedKey};
+        let mut app = app();
+        let (p1, p2) = (ClipSource::Pattern(1), ClipSource::Pattern(2));
+        arr_mut(&mut app.state.session).clips = vec![Clip::new(0, 96, 0, p1), Clip::new(96, 48, 0, p2), Clip::new(384, 96, 1, p1)];
+        app.state.playlist.source = Some(p1);
+        app.state.playlist.tool = PlTool::Draw;
+        app.state.playlist.sel = vec![1];
+        app.shift = true;
+        assert!(key(&mut app, &Key::Character("C".into()), false, false));
+        app.shift = false;
+        assert_eq!(app.state.playlist.sel, vec![0, 2], "Shift+C selects the current source's clips");
+        assert_eq!(app.state.playlist.tool, PlTool::Draw, "Shift+C is not the Slice tool");
+        app.state.playlist.sel = vec![1];
+        assert!(key(&mut app, &Key::Named(NamedKey::Enter), true, false));
+        assert_eq!(app.state.playlist.range, Some((96, 144)), "Ctrl+Enter selects the time around the selection");
+        assert!(!app.state.session.transport.playing(), "Ctrl+Enter does not start playback");
     }
 }

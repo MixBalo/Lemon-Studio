@@ -65,12 +65,24 @@ pub fn add_plugin_channel(p: &mut Project, name: &str) -> usize {
     row
 }
 
+/// The filter group a new channel joins: the group the rack's display filter shows, when it shows a named group (FL
+/// inserts a new channel into the selected group); none under All or Unsorted.
+pub fn new_channel_group(p: &Project) -> Option<u32> {
+    match crate::edit::rack::filter(p) {
+        crate::edit::rack::Filter::Group(g) => crate::edit::rack::file_group(p, g),
+        _ => None,
+    }
+}
+
 /// Add-channel button (spec: ui/channel-rack.md §5): an empty sampler routed to the next insert
 /// after the highest one in use. Returns its rack row.
 pub fn add_channel(p: &mut Project) -> usize {
     let index = p.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let track = (p.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1).min(crate::edit::mixer::max_insert(p));
-    p.channels.push(sampler_channel(index, crate::plugins::LEMON_SAMPLER, track));
+    let group = new_channel_group(p);
+    let mut ch = sampler_channel(index, crate::plugins::LEMON_SAMPLER, track);
+    ch.rack.group = group;
+    p.channels.push(ch);
     p.channels.len() - 1
 }
 

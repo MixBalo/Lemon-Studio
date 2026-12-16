@@ -208,10 +208,6 @@ the alpha; the larger gaps it found are on the roadmap.
   ([playlist.rs](../crates/os-app/src/playlist.rs))
 - [ ] **The playlist's bars are always 4 beats.** Its bars, ruler and Bar snap ignore the project's time signature and
   time signature markers
-- [ ] **Menus show keys that do something else.** The playlist's ▸ Select menu (Ctrl+Enter, Shift+C), the mixer track
-  menu (Ctrl+E, Shift+E) and PATTERNS Clone (Shift+Ctrl+C, which has no handler)
-- [ ] **New or cloned channels vanish under a group filter.** They join no group, so they stay hidden until the filter
-  changes
 - [ ] **ADD ▸ Automation clip can't be linked.** Nothing in the app can give the new clip a target, so it drives nothing
 - [ ] **FL plugins with no Lemon version aren't reported.** Their channels play silent and their slots pass dry, but the
   missing-files box doesn't list them

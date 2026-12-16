@@ -2323,6 +2323,13 @@ impl os_engine::Instrument for Plugin {
         }
     }
 
+    /// A plugin whose note port takes CLAP notes plays each note's tuning as a tuning expression, so its keys stay
+    /// where the note wrote them (a keymapped instrument picks its zone by the key, not the fine pitch). A plugin
+    /// that reads MIDI only bends instead.
+    fn takes_tuning(&self) -> bool {
+        self.bend.is_none()
+    }
+
     fn tunes_by_bend(&self) -> bool {
         self.bend.is_some()
     }
@@ -3588,6 +3595,7 @@ mod tests {
         let wav = dc_wav("bend");
         let mut p = sampler_of(&wav);
         assert!(p.bend.is_none(), "Lemon Sampler takes CLAP notes");
+        assert!(p.takes_tuning(), "its notes' pitches are tuning expressions, not moved keys");
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         p.note_on(0, 60, 0.8);
         p.tune(4, 60, 2.0);
@@ -3596,6 +3604,7 @@ mod tests {
         assert_eq!(p.exprs.iter().map(|x| (x.expression_id, x.key, x.header.time, x.value)).collect::<Vec<_>>(), vec![(CLAP_NOTE_EXPRESSION_TUNING, 60, 4, 2.0)]);
         // As a MIDI-only plugin at a range of 2 semitones.
         p.bend = Some(os_engine::TuningBend::default());
+        assert!(!p.takes_tuning() && p.tunes_by_bend(), "MIDI-only plugins bend instead");
         p.set_bend_range(2);
         p.tune(4, 60, 1.0);
         p.note_on(10, 64, 0.8);

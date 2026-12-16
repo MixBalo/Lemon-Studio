@@ -3294,6 +3294,53 @@ mod tests {
         assert_eq!(loop_box_text(&s.session, 0), "···");
     }
 
+    /// A channel added while a named filter group is shown joins that group and stays visible; under All it is
+    /// unassigned. A clone keeps its source's group and stays visible too.
+    #[test]
+    fn new_and_cloned_channels_stay_visible_under_a_filter() {
+        let add = |s: &mut State, name: &str| {
+            let c = Command::AddChannel {
+                name: Some(name.into()),
+                plugin: None,
+                sample: None,
+                track: None,
+                kind: None,
+                color: None,
+                target: None,
+                points: Vec::new(),
+                children: Vec::new(),
+                state: None,
+            };
+            let r = crate::control_ui::command(s, crate::history::ADD_CHANNEL, None, vec![c]).expect("added");
+            let id = r.first().and_then(|v| v["channel"].as_u64()).expect("its id") as u32;
+            s.session.project.channels.iter().position(|c| c.id.0 == id).expect("its row")
+        };
+        let mut app = App::new(None);
+        let s = &mut app.state;
+        set_groups(&mut s.session, &[Group { name: "Drums".into(), members: BTreeSet::from([0, 1]) }], None);
+        set_filter(&mut s.session, Filter::Group(0));
+        assert_eq!(filter(&s.session.project), Filter::Group(0));
+        let row = add(s, "Lead");
+        let p = &s.session.project;
+        assert_eq!(p.channels[row].rack.group, p.channels[0].rack.group, "it joins the group shown");
+        assert!(in_filter(&s.session, row) && shown(&s.session).contains(&row));
+        // A clone of a channel in the group keeps its group and is shown.
+        clone_rows(&mut app, &[0]);
+        let s = &app.state;
+        assert_eq!(s.session.project.channels[1].rack.group, s.session.project.channels[0].rack.group);
+        assert!(in_filter(&s.session, 1) && shown(&s.session).contains(&1));
+        // Under All and under Unsorted a new channel is in no group and visible.
+        show_filter(&mut app.state, Filter::All);
+        let row = add(&mut app.state, "Bass");
+        assert_eq!(app.state.session.project.channels[row].rack.group, None);
+        assert!(in_filter(&app.state.session, row) && shown(&app.state.session).contains(&row));
+        show_filter(&mut app.state, Filter::Unsorted);
+        assert!(in_filter(&app.state.session, row) && shown(&app.state.session).contains(&row));
+        let other = add(&mut app.state, "Pad");
+        assert_eq!(app.state.session.project.channels[other].rack.group, None);
+        assert!(in_filter(&app.state.session, other) && shown(&app.state.session).contains(&other));
+    }
+
     /// Auto switch display filter: a newly selected channel the filter hides switches the filter to its group (else
     /// Unsorted); a filter picked by hand stays while the selected channel does not change; unticked, nothing switches.
     #[test]
