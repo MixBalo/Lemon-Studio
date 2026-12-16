@@ -23,8 +23,8 @@ use vst3_sys::base::{
 use vst3_sys::utils::SharedVstPtr;
 use vst3_sys::vst::{
     BusDirection, BusInfo, IAttributeList, IAudioProcessor, IComponent, IComponentHandler, IConnectionPoint, IContextMenu, IContextMenuTarget, IEditController,
-    IHostApplication, IMessage, IParamValueQueue, IParameterChanges, IoMode, MediaType, ParameterInfo, ProcessData, ProcessSetup, RoutingInfo,
-    SpeakerArrangement, TChar,
+    IHostApplication, IMidiMapping, IMessage, INoteExpressionController, IParamValueQueue, IParameterChanges, IoMode, MediaType, NoteExpressionTypeInfo, ParameterInfo,
+    ProcessData, ProcessSetup, RoutingInfo, SpeakerArrangement, TChar,
 };
 use vst3_sys::{c_void, ComInterface, VstPtr, IID, VST3};
 
@@ -56,6 +56,10 @@ pub struct Probe {
     pub controller: AtomicUsize,
     /// Each process call's context: (state, tempo, project time in quarter notes, in samples, bar start, cycle end).
     pub contexts: Mutex<Vec<(u32, f64, f64, i64, f64, f64)>>,
+    /// The controller lists the tuning note expression (issue #515).
+    pub tuning: AtomicBool,
+    /// The controller maps MIDI pitch bend to the gain parameter.
+    pub bend: AtomicBool,
 }
 
 impl Probe {
@@ -442,7 +446,7 @@ impl IConnectionPoint for Component {
 
 // ---- edit controller ----
 
-#[VST3(implements(IEditController, IConnectionPoint))]
+#[VST3(implements(IEditController, IConnectionPoint, IMidiMapping, INoteExpressionController))]
 pub struct Controller {
     probe: Arc<Probe>,
     handler: RefCell<Option<VstPtr<dyn IComponentHandler>>>,
@@ -674,5 +678,41 @@ impl IConnectionPoint for Controller {
             self.probe.log(format!("ctrl.notify {id} {latency}"));
         }
         kResultOk
+    }
+}
+
+impl IMidiMapping for Controller {
+    /// Pitch bend (controller 129) goes to the gain parameter when the probe asks for it.
+    unsafe fn get_midi_controller_assignment(&self, bus: i32, _channel: i16, cc: i16, param: *mut u32) -> tresult {
+        if bus != 0 || cc != 129 || !self.probe.bend.load(Ordering::Acquire) {
+            return kResultFalse;
+        }
+        unsafe { *param = GAIN };
+        kResultOk
+    }
+}
+
+impl INoteExpressionController for Controller {
+    /// Only the tuning expression (type 2), and only when the probe asks for it (issue #515).
+    unsafe fn get_note_expression_count(&self, bus: i32, _channel: i16) -> i32 {
+        i32::from(bus == 0 && self.probe.tuning.load(Ordering::Acquire))
+    }
+
+    unsafe fn get_note_expression_info(&self, bus: i32, _channel: i16, index: i32, info: *mut NoteExpressionTypeInfo) -> tresult {
+        if bus != 0 || index != 0 || !self.probe.tuning.load(Ordering::Acquire) {
+            return kInvalidArgument;
+        }
+        let info = unsafe { &mut *info };
+        *info = unsafe { std::mem::zeroed() };
+        info.type_id = crate::TUNING_TYPE_ID;
+        kResultOk
+    }
+
+    unsafe fn get_note_expression_string_by_value(&self, _bus: i32, _channel: i16, _id: u32, _value: f64, _string: *mut TChar) -> tresult {
+        kNotImplemented
+    }
+
+    unsafe fn get_note_expression_value_by_string(&self, _bus: i32, _channel: i16, _id: u32, _string: *const TChar, _value: *mut f64) -> tresult {
+        kNotImplemented
     }
 }

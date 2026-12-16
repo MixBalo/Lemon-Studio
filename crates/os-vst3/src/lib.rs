@@ -530,6 +530,9 @@ pub struct Plugin {
     /// Glides as pitch bend (through `midi_map`) for a plug-in whose controller lists no tuning note expression (spec:
     /// audio/channel-voices.md); `None`: glides are tuning expressions. `bend_range` survives a new reading.
     bend: Option<os_engine::TuningBend>,
+    /// The controller lists the tuning note expression: the plug-in takes each note's tuning, so its keys stay where
+    /// the note wrote them (a keymapped instrument picks its zone by the key, not the fine pitch; issue #515).
+    tuning: bool,
     bend_range: u32,
     /// Automation values (frame offset, id, normalized) for the next process call.
     auto: Vec<(u32, u32, f64)>,
@@ -636,6 +639,7 @@ impl Plugin {
                 known_ids: Vec::new(),
                 midi_map: Vec::new(),
                 bend: None,
+                tuning: false,
                 bend_range: os_engine::instrument::DEFAULT_BEND_RANGE,
                 auto: Vec::with_capacity(MAX_AUTO),
                 units: Vec::new(),
@@ -821,6 +825,7 @@ impl Plugin {
             b.set_range(self.bend_range);
             b
         });
+        self.tuning = tuning;
     }
 
     /// Activates at `rate` (UI thread; spec §4.5); reactivates when the rate changes.
@@ -1671,6 +1676,13 @@ impl os_engine::Instrument for Plugin {
         if let Some(b) = &mut self.bend {
             b.set_range(semitones);
         }
+    }
+
+    /// A plug-in whose controller lists the tuning note expression takes each note's tuning, so its keys stay where
+    /// the note wrote them (a keymapped instrument picks its zone by the key, not the fine pitch; issue #515). One
+    /// that does not, but maps pitch bend, bends instead (`tunes_by_bend`).
+    fn takes_tuning(&self) -> bool {
+        self.tuning
     }
 
     fn tunes_by_bend(&self) -> bool {
