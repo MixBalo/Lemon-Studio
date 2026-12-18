@@ -3362,6 +3362,32 @@ mod tests {
         let _ = std::fs::remove_file(&wav);
     }
 
+    /// A channel state loaded from disk is a new channel: it joins the group the rack's display filter shows, so a
+    /// group filter keeps it visible (the file's group index belongs to the project it was saved in).
+    #[test]
+    fn loaded_channel_states_stay_visible_under_a_filter() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        let s = &mut app.state;
+        set_groups(&mut s.session, &[Group { name: "Drums".into(), members: BTreeSet::from([0, 1]) }], None);
+        set_filter(&mut s.session, Filter::Group(0));
+        assert_eq!(filter(&s.session.project), Filter::Group(0));
+        let dir = std::env::temp_dir().join(format!("os-rack-group-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Pluck");
+        assert_eq!(crate::channel_states::save_chosen(&mut app, 4, path.clone()).as_deref(), Some("Saved channel state Pluck"));
+        let file = path.with_extension(crate::channel_states::EXT);
+        let m = crate::channel_states::run(&mut app, crate::channel_states::CsCmd::Add(file)).unwrap();
+        assert_eq!(m, "Loaded channel state Pluck");
+        let s = &app.state;
+        let row = s.session.project.channels.len() - 1;
+        assert_eq!(s.session.project.channels[row].name.as_deref(), Some("Pluck"));
+        assert_eq!(s.session.project.channels[row].rack.group, s.session.project.channels[0].rack.group, "it joins the group shown");
+        assert!(in_filter(&s.session, row) && shown(&s.session).contains(&row));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Auto switch display filter: a newly selected channel the filter hides switches the filter to its group (else
     /// Unsorted); a filter picked by hand stays while the selected channel does not change; unticked, nothing switches.
     #[test]
