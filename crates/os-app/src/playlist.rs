@@ -1723,8 +1723,9 @@ pub fn make_unique(s: &mut State, idx: &[usize]) -> Vec<u16> {
     made
 }
 
-/// Make unique on an audio clip: the clip gets a copy of its channel (sample and settings), named as a clone, so a
-/// change to one channel no longer reaches the other's clips. One undo step.
+/// Make unique on an audio or automation clip: the clip gets a copy of its channel (sample and settings, or the
+/// automation curve and its targets), named as a clone, so a change to one channel no longer reaches the other's
+/// clips. One undo step.
 pub fn make_unique_audio(s: &mut State, i: usize) -> Option<String> {
     let ClipSource::Channel(ch) = clips(&s.session).get(i)?.source else { return None };
     crate::mixer::track_ids(s);
@@ -4499,7 +4500,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::playlist_merge::collapse_all(s, on);
             None
         }
-        Cmd::ClipUnique(i) if clips(&s.session).get(i).is_some_and(|c| source_kind(&s.session, c.source) == PickKind::Audio) => make_unique_audio(s, i),
+        Cmd::ClipUnique(i) if clips(&s.session).get(i).is_some_and(|c| matches!(source_kind(&s.session, c.source), PickKind::Audio | PickKind::Automation)) => make_unique_audio(s, i),
         Cmd::ClipUnique(i) => {
             make_unique(s, &[i]).first().map(|n| format!("Made unique: pattern {n}"))
         }
@@ -5556,7 +5557,9 @@ pub fn clip_menu(s: &crate::session::Session, i: usize, x: f32, y: f32) -> Popup
             items.extend(crate::clip_chop::menu_items(s, i));
             items.push(crate::auto_targets::automate_item(i));
         }
-        PickKind::Automation => {}
+        PickKind::Automation => {
+            items.push(PItem::new("Make unique", Cmd::ClipUnique(i)));
+        }
     }
     items.push(PItem::new("Select all similar clips", Cmd::ClipSelectSimilar(i)));
     items.push(PItem::new("Delete", Cmd::ClipDelete(i)));
