@@ -36,8 +36,8 @@ Systems a fully functional DAW can't ship without.
   rows of section 1 of the specs' engine roadmap (slide notes bend only the notes of their colour, a length-0 step on
   a hosted instrument has no end, a control point's change as one limited gain ramp per tick, Lemon Trio's 3x Osc
   DSP), and the mixer's separation term in single precision. The other engine pages (the arpeggiator, echo delay,
-  tracking, gate time, time shift, glides on all five levels, control points on sends, tempo by control point) come
-  after the alpha, under "After the alpha". The engine's own voice (the browser's previews, the engine's tests and
+  tracking, gate time, time shift, glides on all five levels) come after the alpha, under "After the alpha". The
+  engine's own voice (the browser's previews, the engine's tests and
   `os-render`) stays Lemon Studio's own and is not held to the voice pages. Lemon Trio keeps FL 26's averaged edges
   with HQ off: FL 24.1's exports show a plain table lookup, and the specs leave open which version is right
 
@@ -203,11 +203,11 @@ Greyed-out controls and partial features. These can land alongside the blockers.
 Found on 2026-11-08 by an audit of the code against FL Studio 26.1.7. They wait on a decision about whether they hold up
 the alpha; the larger gaps it found are on the roadmap.
 
-- [ ] **Consolidate and Export all playlist tracks leave out plugins.** Both render without hosted instruments and
-  effects, so plugin channels come out silent; Consolidate still mutes the source clips
-  ([playlist.rs](../crates/os-app/src/playlist.rs))
-- [ ] **The playlist's bars are always 4 beats.** Its bars, ruler and Bar snap ignore the project's time signature and
-  time signature markers
+- [x] **Consolidate and Export all playlist tracks play plugins.** Both render through the app's playing engine with
+  hosted instruments and effects (`playlist_renders_play_hosted_plugins`), so plugin channels are heard in their files
+  and Consolidate's new clip carries their sound
+- [x] **The playlist's bars follow the time signature.** The bars, ruler and Bar snap follow the project's time
+  signature and time-signature markers (`bars_follow_the_time_signature`)
 - [ ] **ADD ▸ Automation clip can't be linked.** Nothing in the app can give the new clip a target, so it drives nothing
 - [ ] **FL plugins with no Lemon version aren't reported.** Their channels play silent and their slots pass dry, but the
   missing-files box doesn't list them
@@ -220,8 +220,8 @@ Left out of the alpha on 2026-11-02; each stays open here until it is done.
 
 - [ ] **The other engine pages.** The arpeggiator with the chords file, echo delay, tracking, gate time, time shift
   and the time law (`audio/channel-misc.md` in the specs), glides on all five levels for hosted instruments
-  (`audio/note-rules.md`), control points on sends (their unit not measured yet), tempo by control point, the
-  mixer's "current" track and summing order, Full porta, and the rest of the specs' engine roadmap sections 2 and 3
+  (`audio/note-rules.md`), the mixer's "current" track and summing order, Full porta, and the rest of the specs' engine
+  roadmap sections 2 and 3
 - [ ] **Patcher's graph editor.** Free routing between a container's members
 - [ ] **Greyed channel rack entries.** Loop starter and its 3 playlist-track options (the original's is built on its
   online loop library), Auto fill (what it does is unknown), Create instrument (no multi-sample instrument yet),

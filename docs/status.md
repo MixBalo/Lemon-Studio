@@ -64,9 +64,11 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 
 ## 🚧 Piano roll
 
-- Not yet: the ▸ options menu, Note properties, Scale and chord helpers and Paint drum (greyed on the toolbar); note
-  colours (the tab is greyed); toggles for slide and portamento notes (an opt-in hold gesture makes them); Riff machine,
-  Articulate and scripts; selecting by note group; a sound for the Release lane (the engine reads no release velocity)
+- Not yet: the ▸ options menu and Paint and add (greyed on the toolbar); note colours (the tab is greyed); toggles for
+  slide and portamento notes (an opt-in hold gesture makes them); Riff machine, Articulate and scripts; selecting by
+  note group; a sound for the Release lane (the engine reads no release velocity)
+- Note properties (a double-click on a note: its levels, slide and portamento, colour, start and length; several notes:
+  level offsets), Scale highlighting and Snap to scale, and the chord stamp
 - All eight tools, with velocity and event lanes
 - Quantize (FL's templates and Snap grids, sensitivity, four duration modes, levels), chop (FL's patterns, tied rows, levels, groups), glue, legato, strum,
   arpeggiate, flam, claw machine (trash, stretch, time distribution), flip, scale levels, limit (key / scale, range,
@@ -82,9 +84,8 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 
 ## 🚧 Song arrangement
 
-- Not yet: a clip properties window, per-clip pitch, pan and reverse, chop and merge, Make unique for automation
-  clips, fade and gain right-click menus, per-track height. Consolidate and Export all playlist tracks render without
-  hosted instruments and effects, so plugin channels come out silent (Consolidate still mutes the source clips)
+- Not yet: a clip properties window (per-clip pan is played but has no editor yet), merging audio clips and Make unique
+  for automation clips
 - Playlist with pattern, audio and automation clips
 - The playlist's bars, ruler and Bar snap follow the project's time signature; a time signature marker starts bars of
   its own length from where it sits
@@ -401,7 +402,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   that tick; a channel switched off ends its sounding notes and starts no new ones until it is on again
 - A pattern's control points drive mixer volumes, pans, separation, equalisers, slot switches and mix levels, the
   tempo, the main swing and plugin parameters, besides the channel's own settings, its mixer track and switch
-  included (sends not yet)
+  included
 - All thirteen curve shapes are walked exactly; values are taken one tick ahead and passed on only when
   they change
 - A clip's range (its channel's MIN and MAX knobs, minimum above maximum turning the curve upside down) and its
@@ -409,8 +410,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   hands on, in the original's arithmetic; the clip's channel window sets them, each change an undo step, and
   projects keep every LFO field
 - The event editor (Edit automation on a control's menu: channel volume and pan, the rack's swing knob, mixer box
-  and LED, a mixer track's fader, pan and equaliser, the tempo, plugin parameters; not stereo separation, slot mix, sends
-  or the main knobs) shows the control's events in the selected pattern as its level over time, in the setting's own unit: left
+  and LED, a mixer track's fader, pan, separation, equaliser, slot mix and sends, the tempo, the main pitch and plugin
+  parameters; not the main volume, which the original does not automate) shows the control's events in the selected
+  pattern as its level over time, in the setting's own unit: left
   drag draws freehand on the global snap, right drag a straight line, Paint (drawing off the snap), Erase,
   Interpolate (a drag lays the events under it on a straight line, right drag a smooth one), Select and Zoom (Z:
   a click zooms in about it, a drag on the stretch dragged over, a right click out) tools, the wheel scrolls and Ctrl+wheel zooms; its Edit menu has Cut, Copy, Paste, Select all, Select previous / next
@@ -430,7 +432,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Not yet in the event editor: Auto smoothing, Center, its File, View, Helpers, Snap, Target and Time markers menus,
   Trim selection, Turn into automation clip's Sensitivity box, a detached window
 - Not yet for clips: editing an automation clip's targets (ADD ▸ Automation clip makes a clip that can't be linked to
-  anything), and an automation entry on stereo separation, slot mix, sends, main volume and main pitch
+  anything)
 
 ## 🚧 Project files
 

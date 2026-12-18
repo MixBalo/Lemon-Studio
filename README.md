@@ -102,13 +102,13 @@ yet is kept, not thrown away. This support is still young, so work on copies. Se
 | Area | Status | Still missing |
 |---|:---:|---|
 | Instrument rack | 🚧 | Arpeggiator, echo delay, gate, time shift and tracking |
-| Piano roll | 🚧 | Note colours, scale and chord helpers, sound for release velocity |
-| Arranger | 🚧 | Per-clip pitch, pan and reverse. Bars are always 4 beats. Consolidate and exporting all tracks leave plugins out |
+| Piano roll | 🚧 | Note colours, sound for release velocity |
+| Arranger | 🚧 | A clip properties window, per-clip pan and merging audio clips |
 | Mixer and routing | ✅ | Other mixer layouts |
 | Plugin hosting | ✅ | Audio Units, outputs past a plugin's main stereo pair |
 | Built-in plugins | 🚧 | Some settings of the larger plugins aren't played yet |
-| Automation | 🚧 | Editing a clip's targets, making controller links in the app |
-| Recording | 🚧 | Loop recording and take lanes for audio |
+| Automation | 🚧 | Editing a clip's targets |
+| Recording | 🚧 | Take lanes (loop passes are grouped tracks) |
 | Audio editing (Tesla) | ✅ | |
 | Time stretching | ✅ | |
 | Audio and MIDI export | ✅ | |
