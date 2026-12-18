@@ -155,11 +155,9 @@ fn run(case: &Case) -> Result<f64, String> {
 }
 
 #[test]
+#[ignore = "null test: needs OS_FX_NULL (a folder of FL export *.case files)"]
 fn slot_effects_null_against_fl_exports() {
-    let Some(dir) = std::env::var_os("OS_FX_NULL") else {
-        eprintln!("OS_FX_NULL not set: the null test against FL's exports is skipped");
-        return;
-    };
+    let dir = std::env::var_os("OS_FX_NULL").expect("OS_FX_NULL: a folder of FL export *.case files");
     let mut cases: Vec<PathBuf> = std::fs::read_dir(&dir)
         .expect("OS_FX_NULL is a directory")
         .filter_map(|e| e.ok().map(|e| e.path()))

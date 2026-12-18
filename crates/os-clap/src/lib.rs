@@ -3202,11 +3202,12 @@ mod tests {
         assert!(saved.contains(&*wav.file_name().unwrap().to_string_lossy()), "{saved}");
     }
 
-    /// A CLAP effect in a mixer slot (spec: ui/mixer.md §7): `OS_CLAP_FX=<effect>.clap` names one (skipped when unset).
+    /// A CLAP effect in a mixer slot (spec: ui/mixer.md §7): `OS_CLAP_FX=<effect>.clap` names one.
     /// The effect gets the track's audio as its input; a unity-gain effect gives it back unchanged.
     #[test]
+    #[ignore = "needs OS_CLAP_FX (a CLAP effect plugin)"]
     fn hosts_an_effect() {
-        let Some(path) = std::env::var_os("OS_CLAP_FX") else { return };
+        let path = std::env::var_os("OS_CLAP_FX").expect("OS_CLAP_FX: a CLAP effect plugin");
         let lib = Library::load(std::path::Path::new(&path)).expect("load");
         let d = lib.plugins.iter().find(|d| d.is_effect()).expect("an audio effect");
         let mut p = Plugin::new(&lib, &d.id).unwrap();

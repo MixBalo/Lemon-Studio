@@ -425,8 +425,9 @@ fn rate_changes_reactivate_on_idle() {
 
 /// `OS_VST3_PLUGIN=<path>`: any VST 3 plug-in loads, activates, processes a block and saves its state.
 #[test]
+#[ignore = "needs OS_VST3_PLUGIN (a VST3 plugin path)"]
 fn hosts_a_plugin_from_env() {
-    let Some(path) = std::env::var_os("OS_VST3_PLUGIN") else { return };
+    let path = std::env::var_os("OS_VST3_PLUGIN").expect("OS_VST3_PLUGIN: a VST3 plugin path");
     let m = Module::load(Path::new(&path)).expect("load");
     for d in m.plugins() {
         eprintln!("{} | {} | {} | {:?} | {:?}", d.uid(), d.name, d.vendor, d.kind, d.features);

@@ -1097,8 +1097,9 @@ mod tests {
 
     /// Renders the editor to `OS_SHOT_DIR` (for a look by eye).
     #[test]
+    #[ignore = "screenshot: needs OS_SHOT_DIR (a folder for the PNGs)"]
     fn render_editor() {
-        let Ok(dir) = std::env::var("OS_SHOT_DIR") else { return };
+        let dir = std::env::var("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let mut l = logic();
         let font = std::env::var("OS_SF2").map(std::path::PathBuf::from).unwrap_or_else(|_| {
             let p = std::env::temp_dir().join(format!("lemon-sf-ed-{}-shot.sf2", std::process::id()));

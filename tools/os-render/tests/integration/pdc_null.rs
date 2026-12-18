@@ -65,11 +65,11 @@ fn render(flp: &Path, rate: u32) -> (Vec<f32>, usize) {
 }
 
 #[test]
+#[ignore = "null test: needs OPENSTUDIO_PDC_EXPORTS (a folder of .flp/.wav FL exports)"]
 fn exports_with_look_ahead_limiters_show_no_delay() {
-    let Some(dir) = std::env::var_os("OPENSTUDIO_PDC_EXPORTS").map(PathBuf::from) else {
-        eprintln!("OPENSTUDIO_PDC_EXPORTS not set; skipping");
-        return;
-    };
+    let dir = std::env::var_os("OPENSTUDIO_PDC_EXPORTS")
+        .map(PathBuf::from)
+        .expect("OPENSTUDIO_PDC_EXPORTS: a folder of .flp/.wav FL exports");
     let mut flps: Vec<PathBuf> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok().map(|e| e.path())).collect();
     flps.retain(|p| p.extension().is_some_and(|x| x == "flp") && p.with_extension("wav").exists());
     flps.sort();

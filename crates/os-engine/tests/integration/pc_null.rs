@@ -186,21 +186,20 @@ fn run(case: &Case) -> Result<(f64, usize), String> {
 }
 
 #[test]
+#[ignore = "null test: needs OS_PC_NULL (a folder of FL export *.case files)"]
 fn peak_controller_nulls_against_fl_exports() {
     run_dir("OS_PC_NULL");
 }
 
 #[test]
+#[ignore = "null test: needs OS_FC_NULL (a folder of FL export *.case files)"]
 fn formula_controller_nulls_against_fl_exports() {
     run_dir("OS_FC_NULL");
 }
 
 /// Runs every case of the directory `var` names.
 fn run_dir(var: &str) {
-    let Some(dir) = std::env::var_os(var) else {
-        eprintln!("{var} not set: the null test against FL's exports is skipped");
-        return;
-    };
+    let dir = std::env::var_os(var).unwrap_or_else(|| panic!("{var}: a folder of FL export *.case files"));
     let mut cases: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap_or_else(|_| panic!("{var} is a directory"))
         .filter_map(|e| e.ok().map(|e| e.path()))

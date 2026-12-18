@@ -1685,8 +1685,11 @@ mod tests {
     /// The browser's new pages to look at: `OS_SHOT_DIR=dir cargo test -p os-app browser_shots` writes the window with
     /// the Plugin database opened, the Favorites tab and an indexed search.
     #[test]
+    #[ignore = "screenshot: needs OS_SHOT_DIR (a folder for the PNGs)"]
     fn browser_shots() {
-        let Some(out) = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from) else { return };
+        let out = std::env::var_os("OS_SHOT_DIR")
+            .map(std::path::PathBuf::from)
+            .expect("OS_SHOT_DIR: a folder for the PNGs");
         let Ok(mut c) = Canvas::new(1280, 900, 1.0) else { return };
         let dir = folder("browser_shots", &["Drums/Kicks/Big Kick.wav", "Drums/Kicks/Kick Tail.wav", "Drums/Snares/Kick Snare Combo.wav", "readme.txt"]);
         let mut app = App::new(None);

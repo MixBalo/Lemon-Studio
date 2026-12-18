@@ -10834,8 +10834,9 @@ mod tests {
 
     /// The whole window at one scale, for looking at text: `OS_TEXT_SHOT=<file.png> OS_TEXT_SHOT_SCALE=1.25`.
     #[test]
+    #[ignore = "screenshot: needs OS_TEXT_SHOT (a PNG path)"]
     fn text_shot() {
-        let Some(out) = std::env::var_os("OS_TEXT_SHOT") else { return };
+        let out = std::env::var_os("OS_TEXT_SHOT").expect("OS_TEXT_SHOT: a PNG path");
         let scale: f32 = std::env::var("OS_TEXT_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
         let Ok(mut c) = Canvas::new((1600.0 * scale) as u32, (900.0 * scale) as u32, scale) else { return };
         let mut app = App::new(None);
@@ -10845,8 +10846,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "screenshot: needs OS_MONITOR_SHOT (a folder for the PNGs)"]
     fn monitor_shot() {
-        let Some(out) = std::env::var_os("OS_MONITOR_SHOT") else { return };
+        let out = std::env::var_os("OS_MONITOR_SHOT").expect("OS_MONITOR_SHOT: a folder for the PNGs");
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         for mode in [crate::monitor::Mode::Spectrum, crate::monitor::Mode::Scope] {
@@ -25147,12 +25149,12 @@ mod tests {
     /// The Audio page with an ASIO driver chosen (the first installed one), and its Output device menu, as pictures,
     /// for looking (not an assertion): `OS_AUDIO_SHOT=<folder>`. Windows, with a driver installed.
     #[test]
+    #[ignore = "screenshot: needs OS_AUDIO_SHOT (a folder for the PNGs) and an ASIO driver"]
     fn audio_shot() {
         use crate::audio_cfg::{AudioCfg, Set};
         use crate::views::settings::{SAct, AUDIO, BUFFER_LENGTH, MODE, OUTPUT_DEVICE};
-        let Some(out) = std::env::var_os("OS_AUDIO_SHOT") else { return };
-        let out = std::path::PathBuf::from(out);
-        let Some(driver) = crate::device::asio_drivers().into_iter().next() else { return };
+        let out = std::path::PathBuf::from(std::env::var_os("OS_AUDIO_SHOT").expect("OS_AUDIO_SHOT: a folder for the PNGs"));
+        let driver = crate::device::asio_drivers().into_iter().next().expect("an installed ASIO driver");
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         AudioCfg::default().with(Set::Asio(driver)).apply();
         let mut app = App::new(None);
@@ -25217,11 +25219,11 @@ mod tests {
     /// Settings > MIDI with this PC's devices, its curve window, the OPTIONS menu and the Remote control box, as
     /// pictures, for looking (not an assertion): `OS_MIDI_SHOT=<folder>`.
     #[test]
+    #[ignore = "screenshot: needs OS_MIDI_SHOT (a folder for the PNGs)"]
     fn midi_shot() {
         use crate::views::midi_page::MAct;
         use crate::views::settings::{SAct, MIDI};
-        let Some(out) = std::env::var_os("OS_MIDI_SHOT") else { return };
-        let out = std::path::PathBuf::from(out);
+        let out = std::path::PathBuf::from(std::env::var_os("OS_MIDI_SHOT").expect("OS_MIDI_SHOT: a folder for the PNGs"));
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.midi = crate::midi_in::MidiIn::open(&crate::settings_file::store(), || {});
@@ -25252,11 +25254,11 @@ mod tests {
 
     /// The header's menus and switches as pictures, for looking (not an assertion): `OS_HEADER_SHOT=<folder>`.
     #[test]
+    #[ignore = "screenshot: needs OS_HEADER_SHOT (a folder for the PNGs)"]
     fn header_shot() {
         use crate::views::toolbar::Switch;
         use views::menus::{ADD_MENU, MENUS, PATTERNS, VIEW};
-        let Some(out) = std::env::var_os("OS_HEADER_SHOT") else { return };
-        let out = std::path::PathBuf::from(out);
+        let out = std::path::PathBuf::from(std::env::var_os("OS_HEADER_SHOT").expect("OS_HEADER_SHOT: a folder for the PNGs"));
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());

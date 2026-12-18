@@ -6286,8 +6286,10 @@ mod tests {
     /// Every corpus clip list re-encodes to the same bytes, and every automation record too
     /// (spec: flp/events/playlist.md, automation.md).
     #[test]
+    #[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
     fn corpus_clips_and_automation_reencode_exactly() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+            .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
         let text = std::fs::read_to_string(list).unwrap();
         let (mut lists, mut autos) = (0, 0);
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {
