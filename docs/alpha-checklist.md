@@ -20,9 +20,10 @@ Systems a fully functional DAW can't ship without.
   mixer menu's Arm and Disarm selected track(s) and Disk recording ▸ Auto-create audio clips work
 - [x] **Input monitoring.** A track's input plays through it while it is armed, or always, per its Monitor external
   input setting (Off / When armed / On), also while stopped (#182)
-- [x] **Automation recording.** Channel, mixer, tempo and plugin controls record into the pattern, as in the original,
-  which records nothing into clips either, and patterns play those points; the event editor's Turn into automation clip
-  makes a clip of them. Not recorded yet: send levels, the swing knob, the rack's mixer box and LED, the pitch knobs
+- [x] **Automation recording.** Channel, mixer, tempo, main pitch and plugin controls record into the pattern, as in
+  the original, which records nothing into clips either, and patterns play those points; the event editor's Turn into
+  automation clip makes a clip of them. Solo and lock on the channel LED and the main volume are not recorded (no
+  automation target / as in the original).
 - [x] **Automation clip LFO and min / range.** The clip channel's MIN / MAX knobs set its range and its LFO
   (switch, mode, amount, speed, tension, skew, pulse width, its own envelope) plays as the original's, in the clip's
   channel window; files keep every LFO field

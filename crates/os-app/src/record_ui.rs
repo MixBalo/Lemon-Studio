@@ -419,8 +419,9 @@ pub fn held_notes(s: &State, now: f64) -> Vec<Note> {
 }
 
 /// The control point a control's present value makes: its target word and the value in the setting's own unit (spec:
-/// audio/automation.md "Pattern control points"). The main volume and main pitch are not recorded (FL recorded
-/// nothing for the main volume).
+/// audio/automation.md "Pattern control points"). The main volume is not recorded (FL recorded nothing for it); the main
+/// pitch is, in cents around its centre. Solo and lock are not recording targets (`Automation` has no target for them):
+/// they change the session's selection/performance states, not a value the pattern can play back.
 fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
     use crate::app::Action;
     use os_model::target;
@@ -442,6 +443,7 @@ fn point_of(s: &State, a: &crate::app::Action) -> Option<(u32, i32)> {
             (target::mixer(t, id), track(t)?.eq[usize::from(b)][usize::from(f)])
         }
         Action::Knob(KnobId::Swing) => (target::MAIN_SWING, r(f64::from(s.knob(KnobId::Swing)) * 128.0)),
+        Action::Knob(KnobId::MasterPitch) => (target::MAIN_PITCH, r((f64::from(s.knob(KnobId::MasterPitch)) - 0.5) * 2400.0)),
         Action::RackMixer(row) => {
             let c = s.session.project.channels.get(row)?;
             (target::channel(c.index, target::CHANNEL_MIXER_TRACK), i32::from(c.mixer_track))
@@ -740,6 +742,8 @@ mod tests {
         app.record_knob(KnobId::Send(1, 2));
         app.state.set_knob(KnobId::Swing, 0.5);
         app.record_knob(KnobId::Swing);
+        app.state.set_knob(KnobId::MasterPitch, 0.75);
+        app.record_knob(KnobId::MasterPitch);
         let points = |app: &App| {
             let p = app.state.session.project.pattern(app.state.pattern()).map(|p| p.controls.clone()).unwrap_or_default();
             p.into_iter().map(|c| (c.position, c.kind, c.value)).collect::<Vec<_>>()
@@ -754,11 +758,12 @@ mod tests {
                 (48, target::slot_param(1, 2, 1), 16384),
                 (48, target::send(1, 2), 6400),
                 (48, target::MAIN_SWING, 64),
+                (48, target::MAIN_PITCH, 600),
             ]
         );
         // A send knot with no route is not a control the engine plays: nothing is recorded for it.
         app.record_knob(KnobId::Send(1, 4));
-        assert_eq!(points(&app).len(), 7);
+        assert_eq!(points(&app).len(), 8);
         stop(&mut app);
         crate::history_ui::undo(&mut app.state);
         assert_eq!(points(&app), []);
@@ -785,6 +790,19 @@ mod tests {
         app.mouse_down();
         app.mouse_up();
         assert!(!app.state.session.project.channels[1].enabled);
+        // Ctrl / Alt solo and Shift lock on the LED change session/performance states, not automatable values: no
+        // control point is written for them.
+        app.ctrl = true;
+        app.mouse_move(led.cx(), led.cy());
+        app.mouse_down();
+        app.mouse_up();
+        app.ctrl = false;
+        app.shift = true;
+        app.mouse_move(led.cx(), led.cy());
+        app.mouse_down();
+        app.mouse_up();
+        app.shift = false;
+        assert_eq!(controls(&app).len(), 1, "only the mute switch is recorded");
 
         // Wheel the mixer box up one track at tick 48.
         app.state.session.transport.pretend_at(48.0, false);
