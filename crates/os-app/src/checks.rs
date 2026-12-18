@@ -337,10 +337,7 @@ impl Counters {
 #[test]
 #[ignore]
 fn space_play_stop() {
-    let Some(path) = std::env::var_os("OS_CHECK_PROJECT") else {
-        eprintln!("set OS_CHECK_PROJECT to a project file");
-        return;
-    };
+    let path = std::env::var_os("OS_CHECK_PROJECT").expect("OS_CHECK_PROJECT: a project file");
     let rounds: usize = var("OS_CHECK_ROUNDS", 20);
     let mut app = open(std::path::Path::new(&path));
     let mut presses = Vec::new();
@@ -387,10 +384,7 @@ fn space_play_stop() {
 #[test]
 #[ignore]
 fn space_with_an_instrument_open() {
-    let Some(path) = std::env::var_os("OS_CHECK_PROJECT") else {
-        eprintln!("set OS_CHECK_PROJECT to a project file");
-        return;
-    };
+    let path = std::env::var_os("OS_CHECK_PROJECT").expect("OS_CHECK_PROJECT: a project file");
     let rounds: usize = var("OS_CHECK_ROUNDS", 30);
     let mut app = open(std::path::Path::new(&path));
     app.state.session.transport.listen(true);

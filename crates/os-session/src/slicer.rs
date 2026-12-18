@@ -232,7 +232,7 @@ mod tests {
     #[ignore]
     fn corpus_slicer_states_round_trip() {
         let st = &crate::settings_file::SettingsStore::memory();
-        let Ok(list) = std::env::var("OS_SLICER_FLP") else { return };
+        let list = std::env::var("OS_SLICER_FLP").expect("OS_SLICER_FLP: semicolon-separated .flp files");
         let mut seen = 0;
         for f in list.split(';').filter(|f| !f.is_empty()) {
             let Ok(p) = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(f).unwrap()).unwrap()) else { eprintln!("{f}: not read"); continue };

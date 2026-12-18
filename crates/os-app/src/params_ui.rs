@@ -728,7 +728,8 @@ mod tests {
     #[test]
     #[ignore]
     fn write_parameter_automation_project() {
-        let (Some(input), Some(out)) = (std::env::var_os("OS_PARAM_FLP_IN"), std::env::var_os("OS_PARAM_FLP_OUT")) else { return };
+        let input = std::env::var_os("OS_PARAM_FLP_IN").expect("OS_PARAM_FLP_IN: a project with a parametric EQ in a mixer slot");
+        let out = std::env::var_os("OS_PARAM_FLP_OUT").expect("OS_PARAM_FLP_OUT: the .flp to write");
         let k: usize = std::env::var("OS_PARAM_K").ok().and_then(|v| v.parse().ok()).unwrap_or(7);
         let mut a = App::new(None);
         a.open(input.into());

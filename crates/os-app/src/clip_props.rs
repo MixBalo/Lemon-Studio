@@ -486,7 +486,7 @@ mod tests {
     #[test]
     #[ignore]
     fn write_check_projects() {
-        let Ok(dir) = std::env::var("OS_PLAYLIST_CHECK_DIR") else { return };
+        let dir = std::env::var("OS_PLAYLIST_CHECK_DIR").expect("OS_PLAYLIST_CHECK_DIR: a folder for the test projects");
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         let wav = dir.join("ramp.wav");

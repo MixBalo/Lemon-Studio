@@ -359,7 +359,8 @@ fn new_pattern_blocks_are_added() {
 #[ignore]
 fn new_pattern_file() {
     use os_model::{ControlPoint, Note, Pattern, Rgb};
-    let (Some(i), Some(o)) = (std::env::var_os("OS_IN"), std::env::var_os("OS_OUT")) else { return };
+    let i = std::env::var_os("OS_IN").expect("OS_IN: a project file to add the patterns to");
+    let o = std::env::var_os("OS_OUT").expect("OS_OUT: the .flp to write");
     let mut file = FlpFile::parse(&std::fs::read(i).unwrap()).unwrap();
     let mut project = load(&file).unwrap();
     let max = project.patterns.iter().map(|p| p.number).max().unwrap_or(0);

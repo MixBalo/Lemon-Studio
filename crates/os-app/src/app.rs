@@ -14707,7 +14707,7 @@ mod tests {
     #[ignore]
     fn dialog_shots() {
         use crate::dialog::{fake, spans, Answer, Kind, Msg, Then};
-        let Some(out) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let out = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let out = std::path::PathBuf::from(out);
         let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
         fake::live(true);
@@ -15554,7 +15554,7 @@ mod tests {
         let buffers: Vec<u32> = var("LEMON_ASIO_BUFFERS").unwrap_or_else(|| "64,128,256".into()).split(',').filter_map(|b| b.trim().parse().ok()).collect();
         let seconds: u64 = var("LEMON_SECONDS").and_then(|s| s.parse().ok()).unwrap_or(30);
         let runs: usize = var("LEMON_RUNS").and_then(|s| s.parse().ok()).unwrap_or(1);
-        let Some(song) = var("LEMON_SONG") else { return eprintln!("LEMON_SONG names no song") };
+        let song = var("LEMON_SONG").expect("LEMON_SONG: an .flp to play, or trio:<n>");
         let mut app = App::new(None);
         app.state.session.plugins = crate::plugins::Plugins::builtins();
         // LEMON_PLUGINS: the plugins the app's last scan found too (the song's FL plugins, hosted as the app hosts them).
@@ -22520,7 +22520,7 @@ mod tests {
     #[ignore]
     fn playlist_shots() {
         use crate::playlist as pl;
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(test_project());
@@ -22586,7 +22586,7 @@ mod tests {
     #[test]
     #[ignore]
     fn piano_shots() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
@@ -22657,7 +22657,7 @@ mod tests {
     #[ignore]
     fn mixer_shots() {
         use crate::mixer as mx;
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = App::new(None);
@@ -24702,7 +24702,7 @@ mod tests {
         use os_host::Format;
         use std::time::Duration;
         use crate::keys::{Key, NamedKey};
-        let Some(dir) = std::env::var_os("OS_VST2_DIR").map(PathBuf::from) else { return };
+        let dir = std::env::var_os("OS_VST2_DIR").map(PathBuf::from).expect("OS_VST2_DIR: a folder of VST2 plugins");
         let dir32 = std::env::var_os("OS_VST2_DIR32").map(PathBuf::from);
         let shots = std::env::var_os("OS_SHOT_DIR").map(PathBuf::from);
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };

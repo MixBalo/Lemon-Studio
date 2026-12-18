@@ -1324,7 +1324,7 @@ mod tests {
     #[test]
     #[ignore]
     fn render_pages() {
-        let Some(dir) = std::env::var_os("LIMITER_PNG") else { return };
+        let dir = std::env::var_os("LIMITER_PNG").expect("LIMITER_PNG: a folder for the PNGs");
         let mut l = logic();
         let (rate, len) = (44100.0, 352.0);
         let input: Vec<f32> = (0..44100 * 5).map(|i| ((i as f64 / rate * 2.0).fract() < 0.3) as u8 as f32 * 1.6 * (i as f64 * 0.05).sin() as f32).collect();

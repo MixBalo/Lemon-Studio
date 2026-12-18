@@ -1336,7 +1336,7 @@ mod tests {
     #[test]
     #[ignore]
     fn render_editor() {
-        let Some(dir) = std::env::var_os("SMALLFX_PNG") else { return };
+        let dir = std::env::var_os("SMALLFX_PNG").expect("SMALLFX_PNG: a folder for the PNGs");
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = ((l.spec.size.0 as f32 * scale) as u32, (l.spec.size.1 as f32 * scale) as u32);
             let mut c = os_ui::Canvas::new(w, h, scale).unwrap();

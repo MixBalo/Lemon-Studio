@@ -443,9 +443,8 @@ mod tests {
     #[test]
     #[ignore]
     fn checks_in_a_hidden_child() {
-        let (Some(program), Some(names)) = (std::env::var_os("OS_NATIVE_CHECK_PROGRAM"), std::env::var("OS_NATIVE_CHECK").ok()) else {
-            return;
-        };
+        let program = std::env::var_os("OS_NATIVE_CHECK_PROGRAM").expect("OS_NATIVE_CHECK_PROGRAM: the app executable (it runs --native-check)");
+        let names = std::env::var("OS_NATIVE_CHECK").expect("OS_NATIVE_CHECK: comma-separated plugin folder names, or all");
         let dlls: Vec<PathBuf> = if names == "all" {
             crate::dll_files()
         } else {
