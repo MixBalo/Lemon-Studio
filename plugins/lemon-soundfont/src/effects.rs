@@ -216,6 +216,7 @@ mod tests {
 
     /// Prints the reverb's unit-impulse energy at the table's reverb times (for `REVERB_E1`).
     #[test]
+    #[ignore = "prints the reverb energy table for REVERB_E1 (calibration helper)"]
     fn reverb_impulse_energy() {
         for rt in [0.5, 1.0, 1.82, 2.4, 5.9, 17.4] {
             let mut r = Reverb::new(44100.0);
