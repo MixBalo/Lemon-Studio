@@ -586,6 +586,28 @@ mod tests {
         NATIVE_FIRST.with(|n| n.set(None));
     }
 
+    /// FL plugins with no Lemon version are listed in the missing files box, with their channels and slots that stay
+    /// silent / pass dry; an FL plugin a Lemon recreation plays is not.
+    #[test]
+    fn fl_plugins_without_a_lemon_version_are_reported() {
+        let mut a = App::new(None);
+        a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        a.state.session.plugins.not_found.clear();
+        let harmor = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "Harmor");
+        a.state.session.project.get_mut().mixer[2].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Dance".into(), state: Vec::new() });
+        let recreated = crate::projects::add_plugin_channel(a.state.session.project.get_mut(), "3x Osc");
+        a.sync_wrapped();
+        let nf = &a.state.session.plugins.not_found;
+        assert!(nf.iter().any(|n| n == "Harmor (no Lemon version)"), "{nf:?}");
+        assert!(nf.iter().any(|n| n == "Fruity Dance (no Lemon version)"), "{nf:?}");
+        assert!(!nf.iter().any(|n| n.contains("3x Osc")), "{nf:?}");
+        // The missing-files box shows them.
+        let shown = crate::missing_ui::missing_box(&[], nf);
+        assert!(shown.plain().contains("Harmor (no Lemon version)"), "{}", shown.plain());
+        // Undo of the setup's channels is not needed: checking the two rows' states is enough.
+        let _ = (harmor, recreated);
+    }
+
     /// While a plugin scan runs, a native plugin that is not listed yet is neither hosted nor given up on; after the
     /// scan it is looked for again.
     #[test]

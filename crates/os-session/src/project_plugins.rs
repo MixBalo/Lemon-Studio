@@ -521,6 +521,32 @@ pub fn sync_wrapped(ses: &mut crate::session::Session) {
         ses.plugins.add_not_found(&missing);
         parts.push(format!("Plugins not found (kept in the project): {}", name_list(ses.plugins.not_found.clone(), 6)));
     }
+    // FL plugins with no Lemon version (and no native host playing them) stay silent / pass dry: list them in the
+    // missing files box with the plugins not found, so an opened project says why they make no sound.
+    if !crate::native::enabled() {
+        let mut unsupported = Vec::new();
+        for (row, ch) in ses.project.channels.iter().enumerate() {
+            if ses.hosted_rows.contains(&row) || crate::lemon_midi_out::is_midi_out(ch) || crate::container::is_container_channel(ch) {
+                continue;
+            }
+            let Some(name) = ch.plugin.as_deref().filter(|n| ch.kind == ChannelKind::Plugin && !n.is_empty() && *n != WRAPPER) else { continue };
+            if !has_recreation(name) {
+                unsupported.push(format!("{name} (no Lemon version)"));
+            }
+        }
+        for m in &ses.project.mixer {
+            for (k, slot) in m.slots.iter().enumerate() {
+                let Some(slot) = slot else { continue };
+                let key = fx_key(m.index, k as u8);
+                let name = slot.name.as_str();
+                if ses.plugins.hosted.contains_key(&key) || name.is_empty() || name == WRAPPER || name == crate::container::CONTAINER || has_recreation(name) {
+                    continue;
+                }
+                unsupported.push(format!("{name} (no Lemon version)"));
+            }
+        }
+        ses.plugins.add_not_found(&unsupported);
+    }
     if !switched.is_empty() {
         let names = name_list(switched, 4);
         parts.push(format!("Played by a copy in another format, from its default settings (saved as the original until edited): {names}"));
