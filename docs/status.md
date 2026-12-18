@@ -677,9 +677,11 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   off it punches in and out (plays it once and stops back at its start)
 - Score logger (TOOLS): every note played is kept for 30 minutes; Dump score log writes the last 2 to 30 minutes into
   the pattern at their real timing (Merge / Replace when it has notes); Clear log
-- Automation recording: moves of a channel's volume and pan, a mixer track's fader, pan, stereo separation, equaliser
-  and slot mix knobs, the tempo and any plugin parameter (in its own window) become the current pattern's control
-  points while recording, each in its setting's own unit, as in the original
+- Automation recording: moves of a channel's volume, pan, pitch (its plugin window's strip), mixer box and switch,
+  the main swing, a mixer track's fader, pan, stereo separation, equaliser, slot mix and send knobs, the tempo, the
+  main pitch and any plugin parameter (in its own window) become the current pattern's control points while recording,
+  each in its setting's own unit, as in the original. Solo and lock on the channel LED are not recorded: they change
+  session/performance states with no automation target. The main volume is not recorded, as in the original
 - Record options (toolbar, OPTIONS, Ctrl+I / Ctrl+P / Ctrl+B): Start on input (Play waits for the first note, which
   is recorded at the start), Recording precount (1 or 2 bars of metronome count-in, "REC IN n" on the clock; also
   set from the metronome's right-click menu) and Blend (a take keeps the notes it overlaps)

@@ -9628,6 +9628,8 @@ impl App {
                         rk::toggle_mute(s, i);
                     }
                 }
+                // Only the mute / track switch is recorded: solo and lock are session/performance states with no
+                // automation target, so they write no pattern control points (as FL does).
                 if !(ctrl || alt || shift) {
                     self.record_control(a);
                 }
