@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tests host Lemon Studio's own plug-ins as VST 3 (built by `cargo run -p bundle-plugins` into `<target>/bundled`), and
-//! skip when they are not built. `OS_VST3_PLUGIN=<bundle or module>` adds any other plug-in to `hosts_a_plugin_from_env`.
+//! Tests host Lemon Studio's own plug-ins as VST 3 (built by `cargo run -p bundle-plugins` into `<target>/bundled`); the
+//! tests needing those bundles are `#[ignore]` and fail clearly without them. `OS_VST3_PLUGIN=<bundle or module>` adds any
+//! other plug-in to `hosts_a_plugin_from_env`.
 // spec: plugins/vst3-hosting.md
 
 use super::*;
@@ -18,18 +19,16 @@ fn bundle(name: &str) -> Option<PathBuf> {
     own.into_iter().chain(["target-dev", "target"].map(|t| root.join(t))).map(|t| t.join("bundled").join(format!("{name}.vst3"))).find(|p| p.exists())
 }
 
-fn module(name: &str) -> Option<Arc<Module>> {
-    let Some(p) = bundle(name) else {
-        eprintln!("{name}.vst3 not built; skipped");
-        return None;
-    };
-    Some(Module::load(&p).expect("load"))
+/// The bundled plugin `name`: the tests that use it are `#[ignore]` because they need the bundles built first.
+fn module(name: &str) -> Arc<Module> {
+    let p = bundle(name).unwrap_or_else(|| panic!("{name}.vst3 is not built: run `cargo run -p bundle-plugins` first"));
+    Module::load(&p).expect("load")
 }
 
-fn sampler() -> Option<(Arc<Module>, os_host::SharedPlugin)> {
-    let m = module("Lemon Sampler")?;
+fn sampler() -> (Arc<Module>, os_host::SharedPlugin) {
+    let m = module("Lemon Sampler");
     let p = m.clone().create(&m.plugins()[0].id).expect("create");
-    Some((m, p))
+    (m, p)
 }
 
 /// Lemon Sampler's state with a sample (nih-plug's VST 3 state is its JSON; persisted fields are JSON strings).
@@ -84,8 +83,9 @@ fn finds_bundles_and_single_file_modules() {
 }
 
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn lists_instrument_and_effect_classes() {
-    let Some(m) = module("Lemon Sampler") else { return };
+    let m = module("Lemon Sampler");
     let d = &m.plugins()[0];
     assert_eq!(m.plugins().len(), 1);
     assert_eq!(d.name, "Lemon Sampler");
@@ -94,14 +94,15 @@ fn lists_instrument_and_effect_classes() {
     assert_eq!(d.uid(), "vst3:4C656D6F6E53747564696F536D706C72");
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
     assert_eq!(d.path, bundle("Lemon Sampler").unwrap());
-    let Some(eq) = module("Lemon Parametric EQ") else { return };
+    let eq = module("Lemon Parametric EQ");
     assert!(eq.plugins()[0].is_effect(), "{:?}", eq.plugins()[0].features);
 }
 
 /// An instrument plays notes, saves its state in FL Studio's wrapper layout and loads it into a second instance.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn hosts_lemon_sampler() {
-    let Some((m, shared)) = sampler() else { return };
+    let (m, shared) = sampler();
     let mut p = shared.lock().unwrap();
     let wav = tone("os-vst3-test.wav", 4800);
     assert!(p.load_state(&sampler_state(&wav, "")), "a bare component state loads");
@@ -137,8 +138,9 @@ fn hosts_lemon_sampler() {
 
 /// Stop: queued notes are dropped and the voices end at once.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn reset_silences_the_instrument() {
-    let Some((_m, shared)) = sampler() else { return };
+    let (_m, shared) = sampler();
     let mut p = shared.lock().unwrap();
     let wav = tone("os-vst3-reset.wav", 48000);
     assert!(p.load_state(&sampler_state(&wav, "")));
@@ -158,8 +160,9 @@ fn reset_silences_the_instrument() {
 /// The hosting layer's parameter surface: info, normalized get / set, text, the edit reaching the plug-in's state,
 /// and the plug-in's own edits (component handler) coming back as gesture events.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn parameters_through_the_hosting_layer() {
-    let Some((_m, shared)) = sampler() else { return };
+    let (_m, shared) = sampler();
     let mut p = shared.lock().unwrap();
     assert!(p.param_count() > 20);
     let infos: Vec<os_host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
@@ -251,8 +254,9 @@ fn host_objects_follow_the_interfaces() {
 
 /// An effect in a mixer slot: the default EQ passes the sound through; the main level raises it.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn hosts_an_effect() {
-    let Some(m) = module("Lemon Parametric EQ") else { return };
+    let m = module("Lemon Parametric EQ");
     let shared = m.clone().create(&m.plugins()[0].id).unwrap();
     let mut p = shared.lock().unwrap();
     assert!(p.activate(48000));
@@ -278,11 +282,12 @@ fn hosts_an_effect() {
 /// Automation (`HostedEffect::param_fx`, by list index) reaches the processor at its frame offset, the controller
 /// follows, and without a stream it is flushed on idle.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn automation_is_sample_accurate() {
     use os_engine::HostedEffect;
     use os_host::Plugin as _;
     use vst3_sys::vst::{IParamValueQueue, IParameterChanges};
-    let Some(m) = module("Lemon Parametric EQ") else { return };
+    let m = module("Lemon Parametric EQ");
     let mut p = Plugin::new(&m, &m.plugins()[0].id).unwrap();
     assert!(p.activate(48000));
     let index = (0..p.param_count()).find(|&i| p.param_info(i).is_some_and(|i| i.name == "Main level")).expect("main level") as u32;
@@ -324,8 +329,9 @@ fn automation_is_sample_accurate() {
 
 /// The whole path Lemon Studio uses: a pattern on a plug-in channel, played by the engine through the hosted .vst3.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn engine_plays_a_pattern() {
-    let Some((_m, shared)) = sampler() else { return };
+    let (_m, shared) = sampler();
     {
         let mut p = shared.lock().unwrap();
         assert!(p.load_state(&sampler_state(&tone("os-vst3-engine.wav", 9600), "")));
@@ -355,8 +361,9 @@ fn engine_plays_a_pattern() {
 /// Mono portamento on a VST 3 channel: the second key glides the sounding note through its tuning note expression
 /// (spec §5) instead of restarting it.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn mono_portamento_glides_through_the_tuning_expression() {
-    let Some((_m, shared)) = sampler() else { return };
+    let (_m, shared) = sampler();
     // 4 s of a 441 Hz sine at 48 kHz.
     let wav = std::env::temp_dir().join(format!("os-vst3-porta-{}.wav", std::process::id()));
     let sine: Vec<f32> = (0..48000 * 4).flat_map(|i| { let v = (i as f32 / 48000.0 * 441.0 * std::f32::consts::TAU).sin() * 0.5; [v, v] }).collect();
@@ -409,8 +416,9 @@ fn mono_portamento_glides_through_the_tuning_expression() {
 
 /// A plug-in that is not active at the stream's rate stays silent and asks the UI thread to activate it.
 #[test]
+#[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
 fn rate_changes_reactivate_on_idle() {
-    let Some((_m, shared)) = sampler() else { return };
+    let (_m, shared) = sampler();
     let mut p = shared.lock().unwrap();
     assert!(p.load_state(&sampler_state(&tone("os-vst3-rate.wav", 4800), "")));
     assert!(p.activate(48000));
@@ -1140,8 +1148,9 @@ mod window {
 
     /// The editor attaches to a host window (never shown), reports its size, and detaches.
     #[test]
+    #[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins)"]
     fn editor_attaches_to_a_host_window() {
-        let Some((_m, shared)) = sampler() else { return };
+        let (_m, shared) = sampler();
         let mut p = shared.lock().unwrap();
         assert!(p.has_editor());
         let hwnd = host_window(false);
@@ -1163,10 +1172,10 @@ mod window {
     /// Offscreen PrintWindow shots of the VST 3 editors in a host window: they paint (not one flat colour).
     /// `OS_SHOT_DIR=<dir>` keeps them as BMP files.
     #[test]
-    #[ignore = "shows an offscreen window"]
+    #[ignore = "needs bundled Lemon .vst3 plugins (run cargo run -p bundle-plugins) and shows an offscreen window"]
     fn editor_shots() {
         for (name, setup) in [("Lemon Sampler", true), ("Lemon Parametric EQ", false)] {
-            let Some(m) = module(name) else { continue };
+            let m = module(name);
             let shared = m.clone().create(&m.plugins()[0].id).unwrap();
             let mut p = shared.lock().unwrap();
             if setup {
