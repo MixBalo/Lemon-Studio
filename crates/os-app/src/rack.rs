@@ -3341,6 +3341,27 @@ mod tests {
         assert!(in_filter(&app.state.session, other) && shown(&app.state.session).contains(&other));
     }
 
+    /// A new channel from anywhere joins the group the rack's display filter shows, as Add channel does: a channel
+    /// added with an audio clip stays visible under a group filter.
+    #[test]
+    fn audio_clip_channels_stay_visible_under_a_filter() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        let s = &mut app.state;
+        set_groups(&mut s.session, &[Group { name: "Drums".into(), members: BTreeSet::from([0, 1]) }], None);
+        set_filter(&mut s.session, Filter::Group(0));
+        assert_eq!(filter(&s.session.project), Filter::Group(0));
+        let wav = std::env::temp_dir().join(format!("os-rack-group-audio-{}.wav", std::process::id()));
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &vec![0.25f32; 2 * 4800]).unwrap();
+        crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+        let s = &app.state;
+        let row = s.session.project.channels.len() - 1;
+        assert_eq!(s.session.project.channels[row].kind, ChannelKind::AudioClip);
+        assert_eq!(s.session.project.channels[row].rack.group, s.session.project.channels[0].rack.group, "it joins the group shown");
+        assert!(in_filter(&s.session, row) && shown(&s.session).contains(&row));
+        let _ = std::fs::remove_file(&wav);
+    }
+
     /// Auto switch display filter: a newly selected channel the filter hides switches the filter to its group (else
     /// Unsorted); a filter picked by hand stays while the selected channel does not change; unticked, nothing switches.
     #[test]
