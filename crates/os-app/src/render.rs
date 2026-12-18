@@ -216,10 +216,8 @@ mod tests {
     #[test]
     #[ignore]
     fn render_project() {
-        let (Some(flp), Some(out)) = (std::env::var_os("OS_RENDER_FLP"), std::env::var_os("OS_RENDER_OUT")) else {
-            eprintln!("set OS_RENDER_FLP and OS_RENDER_OUT");
-            return;
-        };
+        let flp = std::env::var_os("OS_RENDER_FLP").expect("OS_RENDER_FLP: a project file");
+        let out = std::env::var_os("OS_RENDER_OUT").expect("OS_RENDER_OUT: the WAV path to write");
         let env = |k: &str| std::env::var(k).ok();
         let o = Opts {
             rate: env("OS_RENDER_RATE").and_then(|s| s.parse().ok()).unwrap_or(44100),

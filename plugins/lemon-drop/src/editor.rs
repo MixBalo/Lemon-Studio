@@ -1315,9 +1315,7 @@ mod tests {
     #[test]
     #[ignore]
     fn render_presets() {
-        let Ok(dir) = std::env::var("DROP_PNG") else {
-            return;
-        };
+        let dir = std::env::var("DROP_PNG").expect("DROP_PNG: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/os-session/factory-presets/Lemon Drop");
         let mut walk = vec![root.clone()];
@@ -1367,9 +1365,7 @@ mod tests {
     #[test]
     #[ignore]
     fn render_editor() {
-        let Ok(dir) = std::env::var("DROP_PNG") else {
-            return;
-        };
+        let dir = std::env::var("DROP_PNG").expect("DROP_PNG: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let rate = 44100.0;
         let sig = |k: usize, i: usize| -> (f32, f32) {

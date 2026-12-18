@@ -377,7 +377,7 @@ mod pictures {
     #[test]
     #[ignore]
     fn render_panels() {
-        let Some(dir) = std::env::var_os("ROOM_PNG") else { return };
+        let dir = std::env::var_os("ROOM_PNG").expect("ROOM_PNG: a folder for the PNGs");
         for (name, wet, angle) in [("room_default", 128, 0.0f32), ("room_dry", 0, 0.0), ("room_default_b", 128, 0.05)] {
             let mut k = DEFAULTS;
             k[WET] = wet;
@@ -395,7 +395,8 @@ mod pictures {
     #[test]
     #[ignore]
     fn render_turns() {
-        let (Some(dir), Ok(state)) = (std::env::var_os("ROOM_PNG"), std::env::var("ROOM_STATE")) else { return };
+        let dir = std::env::var_os("ROOM_PNG").expect("ROOM_PNG: a folder for the PNGs");
+        let state = std::env::var("ROOM_STATE").expect("ROOM_STATE: comma-separated values v0,..,v14");
         let mut k = DEFAULTS;
         for (i, v) in state.split(',').enumerate().take(k.len()) {
             k[i] = v.trim().parse().unwrap();

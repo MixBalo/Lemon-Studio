@@ -1830,7 +1830,7 @@ mod tests {
     #[test]
     #[ignore]
     fn editor_shots() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let mut l = logic();
         // 2x to look at, 1x to lay over the spec's form px.

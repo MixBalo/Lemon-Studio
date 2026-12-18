@@ -114,10 +114,7 @@ impl HostedEffect for TimedFx {
 #[test]
 #[ignore]
 fn audio_load() {
-    let Some(path) = std::env::var_os("OS_AUDIO_BENCH") else {
-        eprintln!("set OS_AUDIO_BENCH to a project file");
-        return;
-    };
+    let path = std::env::var_os("OS_AUDIO_BENCH").expect("OS_AUDIO_BENCH: a project file");
     os_engine::parallel::configure_auto(std::env::var_os("OS_MIX_AUTO").is_some());
     let limit: f64 = std::env::var("OS_AUDIO_BENCH_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(f64::MAX);
     let mut app = crate::app::App::new(None);

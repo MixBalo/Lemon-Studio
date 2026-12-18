@@ -294,7 +294,7 @@ mod tests {
     #[test]
     #[ignore]
     fn ids_settle_time() {
-        let Ok(list) = std::env::var("OS_IDS_FLP") else { return };
+        let list = std::env::var("OS_IDS_FLP").expect("OS_IDS_FLP: semicolon-separated .flp files");
         for path in list.split(';').filter(|p| !p.is_empty()) {
             let Some(mut p) = std::fs::read(path).ok().and_then(|b| os_flp::FlpFile::parse(&b).ok()).and_then(|f| os_flp::project::load(&f).ok()) else { continue };
             let notes: usize = p.patterns.iter().map(|q| q.notes.len()).sum();

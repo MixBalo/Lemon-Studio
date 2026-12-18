@@ -1515,7 +1515,7 @@ mod tests {
     #[test]
     #[ignore]
     fn frame_shots() {
-        let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+        let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let dir = std::path::PathBuf::from(dir);
         let misc = |sampler: bool| {
             let mut st = state(true, "Bus 1");

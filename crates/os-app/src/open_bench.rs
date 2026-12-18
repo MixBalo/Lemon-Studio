@@ -17,10 +17,7 @@ const SLOW: Duration = Duration::from_millis(30);
 #[test]
 #[ignore]
 fn open_load() {
-    let Some(path) = std::env::var_os("OS_OPEN_BENCH") else {
-        eprintln!("set OS_OPEN_BENCH to a project file");
-        return;
-    };
+    let path = std::env::var_os("OS_OPEN_BENCH").expect("OS_OPEN_BENCH: a project file");
     let mut app = crate::app::App::new(None);
     app.state.session.plugins = crate::plugins::Plugins::default();
     app.state.session.plugins.available = crate::plugins::builtin();

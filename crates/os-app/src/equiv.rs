@@ -1167,7 +1167,7 @@ fn no_programs(home: &std::path::Path) -> std::path::PathBuf {
 #[test]
 #[ignore = "the equivalence harness: one job of equiv_record or equiv_replay, in a process of its own"]
 fn equiv_one() {
-    let Ok(job) = std::env::var("OS_EQUIV_ONE") else { return };
+    let job = std::env::var("OS_EQUIV_ONE").expect("OS_EQUIV_ONE: a job line (see equiv_record)");
     let (root, _) = corpus();
     let parts: Vec<&str> = job.split('\t').collect();
     let result = match parts.as_slice() {

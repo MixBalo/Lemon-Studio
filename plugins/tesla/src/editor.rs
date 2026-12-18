@@ -4757,7 +4757,7 @@ mod tests {
     #[test]
     #[ignore]
     fn render_editor() {
-        let Some(dir) = std::env::var_os("TESLA_PNG") else { return };
+        let dir = std::env::var_os("TESLA_PNG").expect("TESLA_PNG: a folder for the PNGs");
         let save = |l: &mut Logic, name: &str, scale: f32| {
             let (w, h) = l.size();
             let (w, h) = ((w as f32 * scale) as u32, (h as f32 * scale) as u32);

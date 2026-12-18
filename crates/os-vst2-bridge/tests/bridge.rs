@@ -134,7 +134,8 @@ fn a_helper_that_cannot_load_its_plugin_says_why() {
 #[test]
 #[ignore]
 fn a_32_bit_plugin_runs() {
-    let (Some(helper), Some(file)) = (std::env::var_os("OS_VST2_BRIDGE32"), std::env::var_os("OS_VST2_PLUGIN32")) else { return };
+    let helper = std::env::var_os("OS_VST2_BRIDGE32").expect("OS_VST2_BRIDGE32: the 32-bit bridge helper");
+    let file = std::env::var_os("OS_VST2_PLUGIN32").expect("OS_VST2_PLUGIN32: a 32-bit VST2 plugin");
     let m = Module::load_bridged(Path::new(&file), Path::new(&helper)).expect("load");
     let d = m.plugins()[0].clone();
     eprintln!("{} by {} ({:?}, version {})", d.name, d.vendor, d.kind, d.version);
