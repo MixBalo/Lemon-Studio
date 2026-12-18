@@ -21227,6 +21227,32 @@ mod tests {
         let _ = std::fs::remove_file(&made);
     }
 
+    /// An automation clip's Make unique gives it a copy of its automation channel, with the curve and targets, and
+    /// points the clip at the copy; one undo step.
+    #[test]
+    fn automation_clip_make_unique_copies_its_channel() {
+        use crate::playlist as pl;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let (mut app, _, _, _) = ruler_app(&mut c);
+        let tgt = os_model::target::channel(0, os_model::target::CHANNEL_VOLUME);
+        let ch = pl::create_automation(&mut app.state, tgt, "Kick - Channel volume", 0.5);
+        let i = pl::clips(&app.state.session).iter().position(|cl| cl.source == os_model::ClipSource::Channel(ch)).expect("automation clip");
+        assert!(pl::clip_menu(&app.state.session, i, 0.0, 0.0).items.iter().any(|it| it.cmd == pl::Cmd::ClipUnique(i)));
+        let rows = app.state.session.project.channels.len();
+        let orig = app.state.session.project.automation(ch).expect("automation").clone();
+        pl::run(&mut app, pl::Cmd::ClipUnique(i));
+        assert_eq!(app.state.session.project.channels.len(), rows + 1);
+        let copy = app.state.session.project.channels.last().expect("copy");
+        assert_eq!(copy.kind, os_model::ChannelKind::Automation);
+        assert_ne!(copy.index, ch);
+        let dup = app.state.session.project.automation(copy.index).expect("copy's automation");
+        assert_eq!((dup.targets.clone(), dup.points.len()), (orig.targets, orig.points.len()));
+        assert_eq!(pl::clips(&app.state.session)[i].source, os_model::ClipSource::Channel(copy.index));
+        app.key(&crate::keys::Key::Character("z".into()), true, false);
+        assert_eq!(app.state.session.project.channels.len(), rows, "undo takes the copy away");
+        assert_eq!(pl::clips(&app.state.session)[i].source, os_model::ClipSource::Channel(ch));
+    }
+
     /// Double-clicking an audio clip opens its channel's Lemon Sampler and selects the channel in the rack; one
     /// click does not; a pattern clip opens its pattern in the piano roll (spec: ui/playlist.md §9, §2b).
     #[test]
