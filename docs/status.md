@@ -217,6 +217,10 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 - A channel's fine pitch and pitch knobs tune a CLAP or VST 3 instrument's notes in place when the plugin takes the
   tuning note expression, so a keymapped instrument plays the sample its key picks and bends it, rather than
   snapping to a neighbouring key's zone (issue #515); a plugin without one bends by pitch bend, or has its keys moved
+- A CLAP instrument that declares a CLAP note port but ignores tuning expressions loses fine pitch (the engine trusts
+  `takes_tuning`): its window menu's "Use pitch bend for tuning" sends fine pitch and glides as MIDI pitch bend
+  instead, kept per plugin in `plugins.json` and applied to every instance, and unticking it returns to tuning
+  expressions with the bend recentred
 - A plugin's right-click menu on a parameter offers "Create automation clip" (CLAP and VST3); a VST3 plugin that asks
   the host to show its menu gets one of Lemon Studio's own menus, docked or detached
 - The parameter menu (a parameter in the browser after "Browse parameters", TOOLS ▸ Last tweaked): create or edit

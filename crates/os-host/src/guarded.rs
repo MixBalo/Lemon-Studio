@@ -308,6 +308,9 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn set_offline(&mut self, offline: bool) {
         self.run((), |p| p.set_offline(offline))
     }
+    fn set_tuning_pitch_bend(&mut self, on: bool) {
+        self.run((), |p| p.set_tuning_pitch_bend(on))
+    }
     fn param_count(&self) -> usize {
         self.look(0, |p| p.param_count())
     }

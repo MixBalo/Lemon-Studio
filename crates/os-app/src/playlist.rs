@@ -375,6 +375,9 @@ pub enum Cmd {
     /// Plugin window menu > CPU: the window's channel row or `fx_key`, and which switch (`true` = Smart disable, else
     /// Allow threaded processing) to flip (spec: ui/plugin-window.md "CPU").
     PluginCpu(usize, bool),
+    /// Plugin window menu > Parameters: send this CLAP instrument's fine pitch as MIDI pitch bend instead of tuning
+    /// note expressions (per-plugin override, `plugin_db::Prefs::tuning_pitch_bend`).
+    PluginTuningBend(usize),
     NotYet(&'static str),
     Tool(PlTool),
     /// The playlist's magnet setting (§4).
@@ -4147,6 +4150,18 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             app.invalidate();
             return None;
         }
+        Cmd::PluginTuningBend(key) => {
+            let Some(d) = app.state.session.plugins.descriptor(key) else { return None };
+            if d.format != os_host::Format::Clap || d.kind != os_host::Kind::Instrument {
+                return None;
+            }
+            let uid = d.uid();
+            let on = app.state.plugdb.prefs.toggle_tuning_pitch_bend(&uid);
+            app.state.plugdb.prefs.save();
+            app.state.session.plugins.set_tuning_pitch_bend(&uid, on);
+            app.invalidate();
+            return Some(format!("{}: fine pitch via {}", d.name, if on { "pitch bend" } else { "tuning expressions" }));
+        }
         Cmd::Consolidate => {
             let m = consolidate(app);
             app.invalidate();
@@ -4185,7 +4200,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     let grid_w = grid.map_or(1400.0, |g| g.w);
     let grid_wh = grid.map_or((1400.0, 800.0), |g| (g.w, g.h));
     let msg = match cmd {
-        Cmd::Nothing | Cmd::Pick(..) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::SlotWin(..) | Cmd::Param(_) | Cmd::EditEvents(..) | Cmd::EditEventsWindow(..) | Cmd::Events(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::Detach(..) | Cmd::PluginCpu(..) | Cmd::ChannelState(_) | Cmd::SetIcon(..) | Cmd::Piano(_) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::Arrange(_) | Cmd::Wallpaper | Cmd::BackColor(_) | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) | Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) | Cmd::PerfPrepare | Cmd::PerfMarkerPick(..) => None,
+        Cmd::Nothing | Cmd::Pick(..) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::SlotWin(..) | Cmd::Param(_) | Cmd::EditEvents(..) | Cmd::EditEventsWindow(..) | Cmd::Events(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::Detach(..) | Cmd::PluginCpu(..) | Cmd::PluginTuningBend(..) | Cmd::ChannelState(_) | Cmd::SetIcon(..) | Cmd::Piano(_) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::Arrange(_) | Cmd::Wallpaper | Cmd::BackColor(_) | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) | Cmd::KeyMarkerMenu | Cmd::KeyRoot(_) | Cmd::PerfPrepare | Cmd::PerfMarkerPick(..) => None,
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             s.playlist.tool = t;
@@ -5435,6 +5450,15 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
         }
     }
     fill_cpu(&s.session, key, menu);
+    // A CLAP instrument: let the user override tuning expressions with MIDI pitch bend (a plugin may declare a CLAP
+    // note port yet ignore CLAP_NOTE_EXPRESSION_TUNING, silently losing fine pitch).
+    if let Some(d) = s.session.plugins.descriptor(key).filter(|d| d.format == os_host::Format::Clap && d.kind == os_host::Kind::Instrument) {
+        let on = s.plugdb.prefs.is_tuning_pitch_bend(&d.uid());
+        let item = PItem::new("Use pitch bend for tuning", Cmd::PluginTuningBend(key)).mark(Mark::Check(on));
+        if let Some(at) = menu.items.iter().position(|i| i.label == "Show all parameters") {
+            menu.items.insert(at + 1, item);
+        }
+    }
 }
 
 /// Change icon... ▸: None, then [`ICONS`], the current one ticked; each sets the icon of `key` (a rack row, a mixer
@@ -6016,6 +6040,41 @@ mod tests {
         app.state.pat_ui.name_box = None;
         run(&mut app, entry(&m, "Delete...").cmd.clone());
         assert!(app.state.rack.pending_delete.is_some() || app.state.rack.delete_now.is_some(), "asks first");
+    }
+
+    /// A CLAP instrument's window menu offers the per-plugin pitch-bend override for fine pitch: the choice is kept
+    /// in `plugins.json` and applied to the hosted instance and to new instances, and toggling it back restores tuning
+    /// expressions.
+    #[test]
+    fn clap_instrument_pitch_bend_override() {
+        let mut app = app();
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        let index = app.state.session.plugins.index_of(crate::osc3::LEMON_TRIO).expect("built-in Lemon Trio");
+        let row = crate::projects::add_plugin_channel(app.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
+        app.state.session.plugins.create(row, index).unwrap();
+        let uid = app.state.session.plugins.descriptor(row).unwrap().uid();
+        let menu = |app: &App| {
+            let mut m = plugin_window_menu(row, false, 0.0, 0.0);
+            fill_plugin_window_menu(&app.state, row, &mut m);
+            m
+        };
+        let item = entry(&menu(&app), "Use pitch bend for tuning").clone();
+        assert!(item.enabled);
+        assert_eq!(item.mark, Mark::Check(false));
+        assert!(app.state.session.plugins.hosted[&row].plugin.lock().unwrap().takes_tuning());
+        run(&mut app, item.cmd);
+        assert!(app.state.plugdb.prefs.is_tuning_pitch_bend(&uid));
+        assert!(!app.state.session.plugins.hosted[&row].plugin.lock().unwrap().takes_tuning());
+        assert!(app.state.session.plugins.hosted[&row].plugin.lock().unwrap().tunes_by_bend());
+        assert_eq!(entry(&menu(&app), "Use pitch bend for tuning").mark, Mark::Check(true));
+        let row2 = crate::projects::add_plugin_channel(app.state.session.project.get_mut(), crate::osc3::LEMON_TRIO);
+        app.state.session.plugins.create(row2, index).unwrap();
+        assert!(!app.state.session.plugins.hosted[&row2].plugin.lock().unwrap().takes_tuning(), "a new instance takes the override");
+        let off = entry(&menu(&app), "Use pitch bend for tuning").cmd.clone();
+        run(&mut app, off);
+        assert!(!app.state.plugdb.prefs.is_tuning_pitch_bend(&uid));
+        assert!(app.state.session.plugins.hosted[&row].plugin.lock().unwrap().takes_tuning());
+        assert!(app.state.session.plugins.hosted[&row2].plugin.lock().unwrap().takes_tuning(), "all instances follow");
     }
 
     /// An effect slot's window menu: Replace ▸, Delete... and Rename, color and icon... act on that slot, whichever

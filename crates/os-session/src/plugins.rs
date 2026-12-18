@@ -283,6 +283,8 @@ pub struct Plugins {
     /// Plugins the project names that are not installed or did not start (`project_plugins::sync_wrapped`,
     /// `host_native`), each once: the missing files box lists them.
     pub not_found: Vec<String>,
+    /// Plugin uids forced to send fine pitch as MIDI pitch bend instead of CLAP tuning expressions (`Plugin::set_tuning_pitch_bend`).
+    pub tuning_pitch_bend: HashSet<String>,
 }
 
 impl Plugins {
@@ -641,6 +643,9 @@ impl Plugins {
         let plugin = a.lib.clone().create(&a.desc.id)?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
+        if self.tuning_pitch_bend.iter().any(|u| same_uid(u, &a.desc.uid())) {
+            p.set_tuning_pitch_bend(true);
+        }
         // Trimmed audio clips start their note further into the sample (spec: plugins/lemon-sampler.md §7).
         p.use_start_param(SAMPLE_START);
         // A note's own pan and mod X / Y reach the built-in Lemon instruments only (spec: audio/voice-levels.md); audio
@@ -681,6 +686,21 @@ impl Plugins {
         }
     }
 
+    /// Uses MIDI pitch bend for fine pitch on every instance of plugin `uid` (and instances created later), replacing
+    /// the CLAP tuning-expression path; stored per plugin by the app (`plugin_db::Prefs::tuning_pitch_bend`).
+    pub fn set_tuning_pitch_bend(&mut self, uid: &str, on: bool) {
+        self.tuning_pitch_bend.retain(|u| !same_uid(u, uid));
+        if on {
+            self.tuning_pitch_bend.insert(uid.to_string());
+        }
+        for h in self.hosted.values() {
+            let Ok(mut p) = h.plugin.lock() else { continue };
+            if same_uid(&p.desc().uid(), uid) {
+                p.set_tuning_pitch_bend(on);
+            }
+        }
+    }
+
     /// Creates effect `index` (of `effects`) in mixer track `track`'s slot `slot`, replacing what was there.
     pub fn create_effect(&mut self, track: u16, slot: u8, index: usize, state: Option<&[u8]>) -> Result<String, String> {
         self.drop_key(fx_key(track, slot));
@@ -697,6 +717,9 @@ impl Plugins {
         let plugin = a.lib.clone().create(&a.desc.id)?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
+        if self.tuning_pitch_bend.iter().any(|u| same_uid(u, &a.desc.uid())) {
+            p.set_tuning_pitch_bend(true);
+        }
         drop(p);
         Ok((plugin, a.desc.name))
     }

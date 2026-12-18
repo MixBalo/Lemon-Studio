@@ -675,8 +675,15 @@ pub struct Plugin {
     /// The voices it plays, from the notes sent and the voice ends it reports (spec: audio/voices.md §2).
     ledger: VoiceLedger,
     /// Glides as MIDI pitch bend, for a plugin whose note inputs take MIDI only (no tuning expression; spec:
-    /// audio/channel-voices.md). `None`: glides are tuning expressions.
+    /// audio/channel-voices.md), or whose user chose pitch bend instead of tuning expressions. `None`: glides are
+    /// tuning expressions.
     bend: Option<os_engine::TuningBend>,
+    /// The note input takes CLAP notes (not MIDI only): the default tuning path is note expressions, which the user
+    /// can override to pitch bend per plugin.
+    clap_notes: bool,
+    /// The wrapper's pitch-bend range in semitones, kept even while the instance is on tuning expressions so the
+    /// override starts with the right range.
+    bend_range: u32,
     /// Kept alive for the plugin, which holds a pointer to it.
     _host: Box<clap_host>,
     host_data: Box<HostData>,
@@ -996,7 +1003,8 @@ impl Plugin {
             let voice_info = ext(CLAP_EXT_VOICE_INFO) as *const clap_plugin_voice_info;
             let audio_ports = ext(CLAP_EXT_AUDIO_PORTS) as *const clap_plugin_audio_ports;
             let note_ports = ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports;
-            let bend = (!takes_clap_notes(note_ports, plugin)).then(os_engine::TuningBend::default);
+            let clap_notes = takes_clap_notes(note_ports, plugin);
+            let bend = (!clap_notes).then(os_engine::TuningBend::default);
             let note_outputs = note_ports.as_ref().and_then(|n| n.count).is_some_and(|count| count(plugin, false) > 0);
             let ranges = params::read_ranges(params, plugin);
             #[cfg(all(unix, not(target_os = "macos")))]
@@ -1077,6 +1085,8 @@ impl Plugin {
                 voice_info,
                 ledger: VoiceLedger::new(),
                 bend,
+                clap_notes,
+                bend_range: os_engine::instrument::DEFAULT_BEND_RANGE,
                 range_of: params::by_id(&ranges),
                 ranges,
                 param_queue: Vec::new(),
@@ -1099,6 +1109,24 @@ impl Plugin {
             self.midi_queue.push((e.time, m));
         }
         self.queue.push(e);
+    }
+
+    /// Sends fine pitch and glides as MIDI pitch bend instead of CLAP tuning note expressions, or back; the wrapper's
+    /// bend range is kept across the switch.
+    pub fn set_tuning_pitch_bend(&mut self, on: bool) {
+        if on {
+            if self.bend.is_none() {
+                let mut b = os_engine::TuningBend::default();
+                b.set_range(self.bend_range);
+                self.bend = Some(b);
+            }
+        } else if self.clap_notes && self.bend.is_some() {
+            // Recentre the channel before returning to tuning expressions so the notes keep their pitch.
+            if let Some(m) = self.bend.as_mut().and_then(|b| b.reset()) {
+                self.midi_queue.push((0, m));
+            }
+            self.bend = None;
+        }
     }
 
     /// Switches the plugin between offline rendering (an export) and live playback through the CLAP render extension
@@ -2102,6 +2130,10 @@ impl os_host::Plugin for Plugin {
         Plugin::set_offline(self, offline);
     }
 
+    fn set_tuning_pitch_bend(&mut self, on: bool) {
+        Plugin::set_tuning_pitch_bend(self, on);
+    }
+
     fn param_count(&self) -> usize {
         if self.params.is_null() { 0 } else { unsafe { (*self.params).count.map_or(0, |c| c(self.plugin)) as usize } }
     }
@@ -2318,6 +2350,7 @@ impl os_engine::Instrument for Plugin {
     }
 
     fn set_bend_range(&mut self, semitones: u32) {
+        self.bend_range = semitones;
         if let Some(b) = &mut self.bend {
             b.set_range(semitones);
         }
@@ -3621,6 +3654,30 @@ mod tests {
         // In the event order the centring comes before the note it is for.
         let at = |h: *const clap_event_header| p.order.iter().position(|&o| o == h).unwrap();
         assert!(at(&p.midis[1].header) < at(&p.notes[0].header));
+        let _ = std::fs::remove_file(&wav);
+    }
+
+    /// The per-plugin pitch-bend override: a CLAP-note plugin that would get tuning expressions can be switched to
+    /// MIDI pitch bend (over the wrapper's range), and back, with the bend recentred on the switch.
+    #[test]
+    fn tuning_pitch_bend_override_uses_midi_bend() {
+        use os_engine::Instrument as _;
+        let wav = dc_wav("tuning-override");
+        let mut p = sampler_of(&wav);
+        p.set_bend_range(2);
+        assert!(p.takes_tuning() && !p.tunes_by_bend());
+        p.set_tuning_pitch_bend(true);
+        assert!(!p.takes_tuning() && p.tunes_by_bend());
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        p.note_on(0, 60, 0.8);
+        p.tune(4, 60, 1.0);
+        p.process(48000, &mut l, &mut r);
+        assert!(p.exprs.is_empty(), "no tuning expressions on the override path");
+        assert_eq!(p.midis.iter().map(|m| (m.header.time, m.data)).collect::<Vec<_>>(), vec![(4, [0xE0, 0x00, 0x60])], "half of the 2-semitone range");
+        p.set_tuning_pitch_bend(false);
+        assert!(p.takes_tuning() && !p.tunes_by_bend());
+        p.process(48000, &mut l, &mut r);
+        assert_eq!(p.midis.iter().map(|m| (m.header.time, m.data)).collect::<Vec<_>>(), vec![(0, [0xE0, 0x00, 0x40])], "the bend recentres");
         let _ = std::fs::remove_file(&wav);
     }
 

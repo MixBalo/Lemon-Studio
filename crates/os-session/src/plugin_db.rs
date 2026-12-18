@@ -75,6 +75,8 @@ pub struct Prefs {
     /// Plugin uids (`format:id`).
     pub favorites: Vec<String>,
     pub hidden: Vec<String>,
+    /// Plugin uids forced to send fine pitch as MIDI pitch bend instead of CLAP tuning note expressions.
+    pub tuning_pitch_bend: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -90,6 +92,7 @@ impl Default for Prefs {
             standard_off: Vec::new(),
             favorites: Vec::new(),
             hidden: Vec::new(),
+            tuning_pitch_bend: Vec::new(),
         }
     }
 }
@@ -151,6 +154,23 @@ impl Prefs {
     /// Shows or hides plugin `uid` in the plugin menus.
     pub fn toggle_hidden(&mut self, uid: &str) {
         toggle(&mut self.hidden, uid);
+    }
+
+    pub fn is_tuning_pitch_bend(&self, uid: &str) -> bool {
+        self.tuning_pitch_bend.iter().any(|u| crate::plugins::same_uid(u, uid))
+    }
+
+    /// Forces plugin `uid`'s fine pitch to MIDI pitch bend instead of tuning expressions; returns the new state.
+    pub fn toggle_tuning_pitch_bend(&mut self, uid: &str) -> bool {
+        let on = !self.is_tuning_pitch_bend(uid);
+        if on {
+            if !self.tuning_pitch_bend.iter().any(|u| crate::plugins::same_uid(u, uid)) {
+                self.tuning_pitch_bend.push(uid.to_string());
+            }
+        } else {
+            self.tuning_pitch_bend.retain(|u| !crate::plugins::same_uid(u, uid));
+        }
+        on
     }
 
     /// Adds search folder `path` (on); false when it is listed already (added or standard).

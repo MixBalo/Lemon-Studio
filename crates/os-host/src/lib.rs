@@ -289,6 +289,13 @@ pub trait Plugin: Instrument + HostedEffect + Send {
         let _ = offline;
     }
 
+    /// Sends fine pitch and glides as MIDI pitch bend instead of tuning note expressions (UI thread): a per-plugin
+    /// override for CLAP plugins that declare a CLAP note port but ignore tuning expressions. Formats without the
+    /// choice ignore it.
+    fn set_tuning_pitch_bend(&mut self, on: bool) {
+        let _ = on;
+    }
+
     /// Number of parameters.
     fn param_count(&self) -> usize {
         0

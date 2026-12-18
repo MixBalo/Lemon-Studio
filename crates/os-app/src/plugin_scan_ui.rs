@@ -33,6 +33,7 @@ impl App {
         (self.state.session.plugins.owner, self.state.session.plugins.scale) = (owner, scale);
         let db = &mut self.state.plugdb;
         db.prefs = db::Prefs::load();
+        self.state.session.plugins.tuning_pitch_bend = db.prefs.tuning_pitch_bend.iter().cloned().collect();
         let cached = db::Cache::load();
         let found = cached.is_some();
         db.cache = cached.unwrap_or_default();
