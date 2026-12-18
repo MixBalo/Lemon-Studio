@@ -2721,18 +2721,19 @@ mod tests {
         assert!(p.in_bufs.is_empty());
     }
 
-    /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`) when it is there.
-    fn lemon_sampler() -> Option<Arc<Library>> {
+    /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`); the tests using it are `#[ignore]`
+    /// and fail clearly when the bundle is not there.
+    fn lemon_sampler() -> Arc<Library> {
         let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         // This test's own build folder (target*/debug/deps/x.exe -> target*), then the usual ones.
         let own = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.parent()?.parent()?.to_path_buf()));
         for t in own.into_iter().chain(["target-dev", "target"].map(|t| root.join(t))) {
             let p = t.join("bundled").join("Lemon Sampler.clap");
             if p.exists() {
-                return Some(Library::load(&p).expect("load"));
+                return Library::load(&p).expect("load");
             }
         }
-        None
+        panic!("Lemon Sampler.clap is not built: run `cargo run -p bundle-plugins` first")
     }
 
     /// The built-in Lemon Parametric EQ, linked into the test binary.
@@ -3158,8 +3159,9 @@ mod tests {
     /// The hosting layer's parameter surface on a CLAP instance: info, normalized get / set, text, and the edit
     /// reaching the plugin's state.
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn parameters_through_the_hosting_layer() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         let shared = os_host::Library::create(lib.clone() as Arc<dyn os_host::Library>, &lib.plugins[0].id).unwrap();
         let mut p = shared.lock().unwrap();
         assert!(p.param_count() > 20);
@@ -3178,11 +3180,9 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn hosts_lemon_sampler() {
-        let Some(lib) = lemon_sampler() else {
-            eprintln!("Lemon Sampler.clap not built; skipped");
-            return;
-        };
+        let lib = lemon_sampler();
         let d = &lib.plugins[0];
         assert_eq!(d.name, "Lemon Sampler");
         assert!(d.is_instrument());
@@ -3233,8 +3233,9 @@ mod tests {
 
     /// The whole path Lemon Studio uses: a pattern on a plugin channel, played by the engine through the hosted .clap.
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn engine_plays_a_pattern_through_lemon_sampler() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         let wav = std::env::temp_dir().join(format!("os-clap-engine-{}.wav", std::process::id()));
         let tone: Vec<f32> = (0..9600).flat_map(|i| { let v = (i as f32 * 0.03).sin() * 0.5; [v, v] }).collect();
@@ -3269,8 +3270,9 @@ mod tests {
 
     /// An MP3 sample (os-engine's fixture: click of 0.9 at 0.1 s) loads and plays through Lemon Sampler at 48 kHz.
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn lemon_sampler_plays_an_mp3() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         let mp3 = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../os-engine/tests/data/click_sine.mp3");
         let mp3 = mp3.canonicalize().unwrap().to_string_lossy().trim_start_matches(r"\\?\").to_string();
@@ -3315,8 +3317,9 @@ mod tests {
     /// A held-then-released live note of a long sample, as the typing keyboard plays it: in tune, and it keeps
     /// sounding past the engine's 5 s idle tail until the sample ends.
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn long_live_note_is_in_tune_and_not_cut_off() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // 30 s of a 441 Hz sine at 44.1 kHz.
         let wav = std::env::temp_dir().join(format!("os-clap-long-{}.wav", std::process::id()));
@@ -3367,8 +3370,9 @@ mod tests {
 
     /// One note_on through the engine (as the typing keyboard plays it) must fire the sample exactly once.
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn one_note_on_fires_the_sample_once() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
         // A single-unit impulse then silence: every voice start is one spike.
         let wav = std::env::temp_dir().join(format!("os-clap-impulse-{}.wav", std::process::id()));
@@ -3424,8 +3428,9 @@ mod tests {
     /// JSON string literal holding `s` as a JSON string (nih-plug stores persisted fields as serialised JSON).
     /// Every sound control of Lemon Sampler must change what a note sounds like (state-set parameters, rendered here).
     #[test]
+    #[ignore = "needs bundled Lemon Sampler.clap (run cargo run -p bundle-plugins)"]
     fn lemon_sampler_parameters_change_the_sound() {
-        let Some(lib) = lemon_sampler() else { return };
+        let lib = lemon_sampler();
         // A 2 s decaying saw-ish tone at 44.1 kHz, stereo with different channels.
         let wav = std::env::temp_dir().join(format!("os-clap-params-{}.wav", std::process::id()));
         let n = 44100 * 2;

@@ -72,7 +72,19 @@ OS_SHOT_DIR=shots cargo test -p os-app --lib browser_shots -- --ignored
 ```
 
 `OPENSTUDIO_FLP_CORPUS` names a text file listing `.flp` paths, one per line; `OPENSTUDIO_FLP_PAIRS` lists
-`original<TAB>resave` pairs. Project files are never committed to this repository. The watermark test
+`original<TAB>resave` pairs. `OS_PC_NULL` and `OS_FC_NULL` name folders of FL Peak Controller / Formula Controller
+export `*.case` files (`OS_FX_NULL`, `OPENSTUDIO_EQ_EXPORTS`, `OPENSTUDIO_PDC_EXPORTS` are the other null-test folders).
+
+The VST 3 and CLAP tests that host Lemon Studio's own plugins need the bundled builds made first; without them they are
+ignored, and run explicitly they fail saying the bundle is not built:
+
+```bash
+cargo run -p bundle-plugins
+cargo test -p os-vst3 -- --ignored
+cargo test -p os-clap -- --ignored
+```
+
+Project files are never committed to this repository. The watermark test
 (`cargo test -p watermark`) checks that every source file opens with its
 header: a copyright line for each of its copyright holders, its SPDX licence identifier and the project's name.
 
