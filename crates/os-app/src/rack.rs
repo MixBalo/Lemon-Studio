@@ -3251,6 +3251,30 @@ mod tests {
         assert_eq!(app.state.rack.name_pct, NAME_PCT_MIN);
     }
 
+    /// Loop step channels: a row with a loop length repeats its first steps across the pattern as playback plays it
+    /// (`play_project`), so the loop is heard and not just drawn (spec: ui/channel-rack.md §15).
+    #[test]
+    fn loop_step_channels_repeat_in_playback() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        app.state.set_pattern(1);
+        run(&mut app, RCmd::LoopType(0));
+        let s = &mut app.state;
+        set_loop_mode(&mut s.session, true);
+        let ch = s.session.project.channels[0].index;
+        let ps = per_step(&s.session);
+        let n = s.pattern().max(1);
+        let p = crate::edit::patterns::pat_mut(&mut s.session, n);
+        p.notes.retain(|x| x.channel != ch);
+        p.notes.extend([Note::step(ch, 0), Note::step(ch, ps), Note::step(ch, 3 * ps)]);
+        p.notes.sort_by_key(|x| (x.position, x.channel));
+        // Four steps long: the three notes inside the first four steps repeat at 4, 8 and 12 across the 16-step pattern.
+        assert_eq!(set_loop_box(&mut s.session, 0, 4), "Loop point: 4 steps");
+        assert_eq!(row_len(&s.session, 0), 4);
+        let steps = |p: &Project| p.pattern(n).unwrap().notes.iter().filter(|x| x.channel == ch).map(|x| x.position / ps).collect::<Vec<_>>();
+        assert_eq!(steps(&play_project(s)), [0, 1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15]);
+    }
+
     /// Advanced looping: a row's loop box sets a loop point (···, Step, Beat, Bar) by wheel order; the row then loops
     /// at the end of its last used step rounded up to the unit, in playback, burning and saving.
     #[test]
