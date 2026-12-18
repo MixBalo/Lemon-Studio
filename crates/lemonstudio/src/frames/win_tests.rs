@@ -115,7 +115,8 @@ fn plugin_editors_follow_the_scale() {
 #[test]
 #[ignore]
 fn plugin_window_shots() {
-    let (Some(dir), Some(clap)) = (std::env::var_os("OS_SHOT_DIR"), std::env::var_os("OS_CLAP")) else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
+    let clap = std::env::var_os("OS_CLAP").expect("OS_CLAP: a CLAP plugin file");
     let dir = std::path::PathBuf::from(dir);
     let lib = os_clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
@@ -145,7 +146,7 @@ fn plugin_window_shots() {
 #[test]
 #[ignore]
 fn eq_window_shots() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
     let dir = std::path::PathBuf::from(dir);
     let mut pl = { let mut p = Plugins::default(); p.effects = builtin_effects(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
@@ -174,7 +175,7 @@ fn eq_window_shots() {
 #[cfg(feature = "stock-trio")]
 #[ignore]
 fn osc3_window_redraws() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
     let dir = std::path::PathBuf::from(dir);
     let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
@@ -228,7 +229,7 @@ fn osc3_window_redraws() {
 #[cfg(feature = "stock-citrus")]
 #[ignore]
 fn citrus_window_edits() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
     let dir = std::path::PathBuf::from(dir);
     let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
@@ -270,7 +271,7 @@ fn citrus_window_edits() {
 #[cfg(feature = "stock-smith")]
 #[ignore]
 fn smith_window_edits() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
     let dir = std::path::PathBuf::from(dir);
     let mut pl = { let mut p = Plugins::default(); p.available = builtin(); p.scale = 1.0; p.set_rate(48000); p };
     let mut host = native_host();
@@ -310,7 +311,7 @@ fn smith_window_edits() {
 #[test]
 #[ignore]
 fn plugin_editor_stress() {
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let clap = std::env::var_os("OS_CLAP").expect("OS_CLAP: a CLAP plugin file");
     // Right clicks and list buttons open modal menus; the plugin skips them under this switch.
     unsafe { std::env::set_var("LEMONSAMPLER_NO_MODAL", "1") };
     let lib = os_clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
@@ -404,7 +405,7 @@ fn plugin_editor_stress() {
 fn plugin_knob_drag_holds_the_cursor() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let clap = std::env::var_os("OS_CLAP").expect("OS_CLAP: a CLAP plugin file");
     let lib = os_clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
@@ -479,7 +480,7 @@ fn plugin_knob_drag_holds_the_cursor() {
 fn plugin_knob_edit_changes_the_sound() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let clap = std::env::var_os("OS_CLAP").expect("OS_CLAP: a CLAP plugin file");
     let lib = os_clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p.set_rate(48000); p };
@@ -563,7 +564,7 @@ fn plugin_knob_edit_changes_the_sound() {
 fn app_hears_plugin_knob_edits() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
-    let Some(clap) = std::env::var_os("OS_CLAP") else { return };
+    let clap = std::env::var_os("OS_CLAP").expect("OS_CLAP: a CLAP plugin file");
     let lib = os_clap::Library::load(std::path::Path::new(&clap)).expect("load clap");
     let desc = lib.plugins[0].clone();
     let mut pl = { let mut p = Plugins::default(); p.available = vec![Available { lib, desc }]; p.scale = 1.0; p };
@@ -648,7 +649,7 @@ fn keys_in_a_plugin_window_reach_the_app() {
     let (file, format) = match (std::env::var_os("OS_CLAP"), std::env::var_os("OS_VST2")) {
         (Some(f), _) => (f, os_host::Format::Clap),
         (None, Some(f)) => (f, os_host::Format::Vst2),
-        (None, None) => return,
+        (None, None) => panic!("OS_CLAP or OS_VST2: a plugin to open in a window"),
     };
     let lib = load_file(std::path::Path::new(&file), format).expect("load");
     let desc = lib.plugins()[0].clone();
@@ -695,7 +696,7 @@ fn keys_in_a_plugin_window_reach_the_app() {
 fn vst2_editor_scales() {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, INPUT_0, INPUT_MOUSE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEINPUT};
-    let Some(file) = std::env::var_os("OS_VST2") else { return };
+    let file = std::env::var_os("OS_VST2").expect("OS_VST2: a VST2 plugin file");
     let dir = std::env::var_os("OS_SHOT_DIR").map(std::path::PathBuf::from);
     let drag = std::env::var("OS_VST2_DRAG").ok().and_then(|s| s.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?))));
     // Per-monitor DPI awareness, as winit gives the app: plugins see the monitor's own DPI, as they do there.
@@ -1420,7 +1421,7 @@ fn vst3_plugins_save_and_reopen() {
 #[test]
 #[ignore]
 fn vst3_window_shots() {
-    let Some(dir) = std::env::var_os("OS_SHOT_DIR") else { return };
+    let dir = std::env::var_os("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
     let dir = std::path::PathBuf::from(dir);
     for (file, effect) in [("Lemon Sampler.vst3", false), ("Lemon Parametric EQ.vst3", true)] {
         let Some(path) = bundled(file) else { continue };
@@ -1506,7 +1507,7 @@ fn native_window_shots() {
 #[cfg(feature = "fl-native")]
 fn native_effect_lifecycle() {
     use std::sync::atomic::{AtomicBool, Ordering};
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let name = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()).expect("OS_NATIVE_ONE: an installed FL native plugin folder name");
     let fl = os_paths::default_fl_dir();
     let dll = os_native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = os_native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
@@ -1570,7 +1571,7 @@ fn native_effect_lifecycle() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_plugins_of_an_opened_project() {
-    let Some(flp) = std::env::var_os("OS_NATIVE_FLP").map(PathBuf::from) else { return };
+    let flp = std::env::var_os("OS_NATIVE_FLP").map(PathBuf::from).expect("OS_NATIVE_FLP: a project file with native plugins");
     os_native::set_enabled(true);
     let mut app = os_app::app::App::new(None);
     app.state.session.plugins = Plugins::scan();
@@ -1630,7 +1631,7 @@ fn native_plugins_of_an_opened_project() {
 #[allow(deprecated)]
 #[cfg(feature = "fl-native")]
 fn native_generator_from_the_rack_menu_plays_in_an_export() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let name = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()).expect("OS_NATIVE_ONE: an installed FL native plugin folder name");
     // SAFETY: test-only, run alone; `OPENSTUDIO_NATIVE` is read only by the scan.
     unsafe { std::env::set_var("OPENSTUDIO_NATIVE", "1") };
     let mut a = os_app::app::App::new(None);
@@ -1698,7 +1699,7 @@ fn native_generator_from_the_rack_menu_plays_in_an_export() {
 #[ignore]
 #[cfg(feature = "fl-native")]
 fn native_generator_lifecycle() {
-    let Some(name) = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()) else { return };
+    let name = std::env::var_os("OS_NATIVE_ONE").map(|s| s.to_string_lossy().into_owned()).expect("OS_NATIVE_ONE: an installed FL native plugin folder name");
     let fl = os_paths::default_fl_dir();
     let dll = os_native::find_plugin(&fl, &name).expect("plugin installed");
     let lib = os_native::NativeLibrary::load(&dll).unwrap() as Arc<dyn Library>;
@@ -1956,7 +1957,7 @@ fn a_crashed_plugin_is_stopped_and_reported_once() {
 #[test]
 #[ignore]
 fn effect_churn() {
-    let Some(paths) = std::env::var("OS_VST3_FX").ok() else { return };
+    let paths = std::env::var("OS_VST3_FX").expect("OS_VST3_FX: semicolon-separated VST3 effect files");
     let rounds: usize = std::env::var("OS_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
     let effects: Vec<Available> = paths
         .split(';')
