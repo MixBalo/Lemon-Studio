@@ -208,9 +208,10 @@ the alpha; the larger gaps it found are on the roadmap.
   and Consolidate's new clip carries their sound
 - [x] **The playlist's bars follow the time signature.** The bars, ruler and Bar snap follow the project's time
   signature and time-signature markers (`bars_follow_the_time_signature`)
-- [ ] **ADD ▸ Automation clip can't be linked.** Nothing in the app can give the new clip a target, so it drives nothing
-- [ ] **FL plugins with no Lemon version aren't reported.** Their channels play silent and their slots pass dry, but the
-  missing-files box doesn't list them
+- [x] **ADD ▸ Automation clip can be linked.** Double-clicking an automation clip opens its Target links list (Add,
+  Delete, Locate); the clip's targets are added from the controls moved while Add is on
+- [x] **FL plugins with no Lemon version are reported.** Their channels play silent and their slots pass dry, and the
+  missing-files box lists them as "(no Lemon version)" (`fl_plugins_without_a_lemon_version_are_reported`)
 - [ ] **Export's Resampling choice doesn't reach Lemon Sampler channels.** Only the engine's own voices and the
   converter after the mix use it
 

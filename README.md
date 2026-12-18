@@ -107,7 +107,7 @@ yet is kept, not thrown away. This support is still young, so work on copies. Se
 | Mixer and routing | ✅ | Other mixer layouts |
 | Plugin hosting | ✅ | Audio Units, outputs past a plugin's main stereo pair |
 | Built-in plugins | 🚧 | Some settings of the larger plugins aren't played yet |
-| Automation | 🚧 | Editing a clip's targets |
+| Automation | ✅ | |
 | Recording | 🚧 | Take lanes (loop passes are grouped tracks) |
 | Audio editing (Tesla) | ✅ | |
 | Time stretching | ✅ | |

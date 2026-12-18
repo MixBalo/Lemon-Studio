@@ -84,8 +84,8 @@ editor, the rack's Loop step channels / Loop all channels). The full, item-by-it
 
 ## 🚧 Song arrangement
 
-- Not yet: a clip properties window (per-clip pan is played but has no editor yet), merging audio clips and Make unique
-  for automation clips
+- Not yet: a clip properties window (per-clip pan is played but has no editor yet) and merging audio clips
+- An automation clip's Make unique copies its automation channel (curve and targets) and points the clip at the copy
 - Playlist with pattern, audio and automation clips
 - The playlist's bars, ruler and Bar snap follow the project's time signature; a time signature marker starts bars of
   its own length from where it sits
@@ -431,8 +431,10 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   with the knob's value there (one undo step). Mixer and toolbar knobs have a shorter menu without them
 - Not yet in the event editor: Auto smoothing, Center, its File, View, Helpers, Snap, Target and Time markers menus,
   Trim selection, Turn into automation clip's Sensitivity box, a detached window
-- Not yet for clips: editing an automation clip's targets (ADD ▸ Automation clip makes a clip that can't be linked to
-  anything)
+- Automation clip targets: a double-click on an automation clip opens its window, whose Target links list adds the
+  next control moved (Add), removes a target (Delete) and opens the control that holds it (Locate); Audio clip ▸
+  Automate ▸ Volume / Panning makes a clip on the audio clip's channel. ADD ▸ Automation clip makes an unlinked clip
+  whose targets are added the same way
 
 ## 🚧 Project files
 
