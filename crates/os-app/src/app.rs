@@ -1252,7 +1252,6 @@ pub struct State {
     pub multilink: crate::remote::Multi,
     /// An automation clip window's Target links list: Add on, the selected row (`crate::auto_targets`).
     pub auto_links: crate::auto_targets::Links,
-    pub maximized: bool,
     pub piano: PianoState,
     pub playlist: crate::playlist::PlaylistState,
     /// The main toolbar's snap, which the editors' Main follows (spec: ui/global-snap.md).
@@ -1712,7 +1711,6 @@ impl App {
                 link_box: None,
                 multilink: Default::default(),
                 auto_links: Default::default(),
-                maximized: true,
                 piano: PianoState::default(),
                 playlist: crate::playlist::PlaylistState::default(),
                 global_snap: Default::default(),
