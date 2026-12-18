@@ -14627,6 +14627,9 @@ mod tests {
         use crate::views::menus::FILE_OPEN;
         use crate::keys::NamedKey;
         let Ok(mut c) = Canvas::new(1280, 800, 1.0) else { return };
+        // Frozen clock: the two clicks on a row land at the same instant, well inside the 450 ms double-click window
+        // even when a loaded machine pauses between them.
+        crate::anim::set_clock_at(std::time::Instant::now());
         fake::live(true);
         let dir = std::env::temp_dir().join(format!("os_dialog_browse_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -14699,6 +14702,7 @@ mod tests {
             assert!(!app.modal_open());
         }
         fake::live(false);
+        crate::anim::set_clock(false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
