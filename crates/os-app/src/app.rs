@@ -17414,6 +17414,9 @@ mod tests {
     fn browser_sample_shows_its_waveform_panel() {
         use crate::views::browser::{disk_key, rows};
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        // Frozen clock: the preview's play cursor stays at its start instead of moving with the milliseconds a slow
+        // or loaded machine takes to paint the frame (its fading trail then reaches the panel corner sampled below).
+        crate::anim::set_clock_at(std::time::Instant::now());
         let dir = std::env::temp_dir().join(format!("os_browser_wave_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("Sub")).unwrap();
@@ -17488,6 +17491,7 @@ mod tests {
         app.act(Action::BrowserRow(i));
         frame(&mut app, &mut c, None);
         assert!(!app.hits.iter().any(|h| h.action == Action::BrowserWave));
+        crate::anim::set_clock(false);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
