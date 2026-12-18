@@ -1107,6 +1107,9 @@ pub fn add_audio_clip_on(s: &mut crate::session::Session, path: &str, track: u16
     let index = s.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
     let name = std::path::Path::new(path).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Audio".into());
     let mixer_track = mixer.unwrap_or_else(|| (s.project.channels.iter().map(|c| c.mixer_track).max().unwrap_or(0) + 1).min(crate::edit::mixer::max_insert(&s.project)));
+    // A new channel joins the group the rack's filter shows, as the add-channel button's does: a filter that shows a
+    // named group would hide it otherwise.
+    let group = crate::projects::new_channel_group(&s.project);
     s.project.get_mut().channels.push(Channel {
         index,
         name: Some(name),
@@ -1114,6 +1117,7 @@ pub fn add_audio_clip_on(s: &mut crate::session::Session, path: &str, track: u16
         color: Some(s.clip_colors.new_channel(index)),
         mixer_track,
         sample_path: Some(path.to_string()),
+        rack: os_model::ChannelRack { group, ..Default::default() },
         ..audio_clip_channel()
     });
     let src = track_info(s, track).and_then(|t| t.clip_lock).unwrap_or(ClipSource::Channel(index));
