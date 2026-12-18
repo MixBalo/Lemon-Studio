@@ -491,6 +491,9 @@ pub fn read_channel_state(path: &std::path::Path) -> Result<os_model::Channel, S
 
 pub fn push_channel_in(s: &mut crate::session::Session, mut ch: os_model::Channel) {
     ch.index = s.project.channels.len() as u16;
+    // A loaded channel state is a new channel: it joins the group the rack's filter shows, so a group filter keeps it
+    // visible (the file's group index belongs to the project it was saved in).
+    ch.rack.group = crate::projects::new_channel_group(&s.project);
     s.project.get_mut().channels.push(ch);
     s.touched.views.push(crate::session::View::RackAutosize);
 }
