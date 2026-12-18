@@ -15,10 +15,11 @@ use os_flp::FlpFile;
 use os_flp::project::{apply, is_legacy, load, upgrade};
 use os_model::Rgb;
 
-fn corpus() -> Option<Vec<String>> {
-    let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")?;
+fn corpus() -> Vec<String> {
+    let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+        .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
     let text = std::fs::read_to_string(list).expect("corpus list readable");
-    Some(text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
 }
 
 /// A file's bytes as the app opens it: one of an older generation converted to the current layout.
@@ -32,8 +33,9 @@ fn opened(path: &str) -> Vec<u8> {
 }
 
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn unedited_model_round_trips_and_is_sane() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut failures = Vec::new();
     let mut legacy = 0;
     for path in &paths {
@@ -88,8 +90,9 @@ fn unedited_model_round_trips_and_is_sane() {
 }
 
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn edits_survive_a_write_read_cycle() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -153,9 +156,10 @@ fn edits_survive_a_write_read_cycle() {
 /// Playlist edits (spec: flp/events/playlist.md, automation.md): clips moved, muted, trimmed, copied, deleted;
 /// markers added; automation points changed; a new automation channel. Everything reads back.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn playlist_edits_survive() {
     use os_model::{AutoPoint, ChannelKind, Clip, ClipSource, TimeMarker};
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let strip = |v: &[Clip]| {
         let mut v: Vec<_> = v.iter().map(|c| (c.position, c.length, c.track, c.source, c.muted, c.window.map(|(a, b)| ((a * 1000.0) as i64, (b * 1000.0) as i64)))).collect();
         v.sort_by_key(|c| (c.0, c.2, c.1));
@@ -215,9 +219,10 @@ fn playlist_edits_survive() {
 /// Control points (event 223, spec: flp/events/patterns.md): adding, rewriting and removing them
 /// leaves the notes alone, and removing them again restores the original bytes.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn control_points_survive_edits() {
     use os_model::ControlPoint;
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -257,8 +262,9 @@ fn control_points_survive_edits() {
 /// Channel envelopes (event 218, spec: audio/channel-envelopes.md): every channel reads five records with
 /// values inside the measured ranges, and some files switch the volume envelope on.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn channel_envelopes_decode() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let (mut vol_on, mut pitch_on) = (0, 0);
     for path in &paths {
         let file = FlpFile::parse(&opened(path)).unwrap();
@@ -282,9 +288,10 @@ fn channel_envelopes_decode() {
 /// "Where blocks go"): the new patterns read back as written, the others stay as they were, and the blocks keep the
 /// order FL writes them in (note blocks ascending before the first channel, metadata after the first channel).
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn new_pattern_blocks_are_added() {
     use os_model::{ControlPoint, Note, Pattern};
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -380,8 +387,9 @@ fn settled(mut p: os_model::Project) -> os_model::Project {
 /// Channel rack settings written into every FL 26 file read back (spec: flp/events/project-info.md, channels.md,
 /// patterns.md): swing, a new filter group, lock, zip, an explicit length and loop lengths.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn rack_settings_survive() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
@@ -416,8 +424,9 @@ fn rack_settings_survive() {
 /// stand in FL's order (spec: flp/engine-events.md "Order in the file": 194, 206, 207, 167, 202, 195, 197, 237) keeps
 /// it.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn project_info_edits_survive() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     // Where each of the information events first stands, in FL's order: whether they ascend.
     let fl_order = |file: &FlpFile| {
         let ev = file
@@ -456,8 +465,9 @@ fn project_info_edits_survive() {
 /// Track switches, main volume and main pitch in every file, old 5- and 8-byte track records included (spec:
 /// flp/layouts.md "A mixer track's record (event 236)").
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn mixer_switches_and_main_values_survive() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
@@ -484,8 +494,9 @@ fn mixer_switches_and_main_values_survive() {
 /// swapping the first two channels writes the swapped model, swapping back gives the original bytes; deleting
 /// the second channel and cloning the first reads back as the model.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn restructured_channels_survive() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -525,8 +536,9 @@ fn restructured_channels_survive() {
 /// Mixer slot plugin states written into every FL 26 file read back (spec: flp/events/mixer.md "Slot sub-block"):
 /// each effect state gets a changed last byte and one extra byte, and reads back so.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn slot_plugin_states_survive() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
@@ -555,9 +567,10 @@ fn slot_plugin_states_survive() {
 /// Plugin channel states (event 213, spec: flp/events/plugins.md) written into every FL 26 file read back, and a new
 /// wrapped plugin channel appended to each file reads back with its plugin and state.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn plugin_channel_states_survive() {
     use os_model::{ChannelKind, PluginRef};
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
@@ -614,9 +627,10 @@ fn plugin_channel_states_survive() {
 /// another track, one removed, one added, LEDs and mix levels changed. Everything reads back; moving the plugins
 /// back and restoring the LEDs gives the original bytes.
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn slot_edits_survive() {
     use os_model::SlotPlugin;
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -671,9 +685,10 @@ fn slot_edits_survive() {
 /// Mixer tracks added before the last ("current") track: the old tracks and the current track read back unchanged,
 /// the new tracks are default inserts that take edits (spec: flp/events/mixer.md "Adding tracks").
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn added_mixer_tracks_survive() {
     use os_model::MixerTrack;
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&opened(path)).unwrap();
@@ -724,9 +739,10 @@ fn slot_records(file: &FlpFile) -> Vec<((u32, u32), Vec<u8>)> {
 /// record follows its track with the new track number, a deleted track's go, and the current track keeps its own as
 /// track 501 (spec: flp/events/mixer.md "Removing tracks", "The last track").
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn renumbered_mixer_tracks_survive() {
     use os_model::MixerTrack;
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let mut checked = 0;
     for path in &paths {
         let bytes = opened(path);
@@ -814,8 +830,9 @@ fn renumbered_mixer_tracks_survive() {
 /// Every automation link (event 227 with a zero first field) is read into its clip's targets in file order, and a
 /// changed order is written over the same links (spec: flp/events/automation.md "Event 227").
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn every_automation_link_is_read() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let (mut files, mut several) = (0, 0);
     for path in &paths {
         let bytes = opened(path);
@@ -855,8 +872,9 @@ fn every_automation_link_is_read() {
 /// (event 230) right after it; dropping a link and saving removes its two events, and the rest read back (spec:
 /// flp/events/automation.md "Controller links").
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn every_controller_link_is_read() {
-    let Some(paths) = corpus() else { return };
+    let paths = corpus();
     let (mut files, mut total, mut formulas) = (0, 0, 0);
     for path in &paths {
         let bytes = opened(path);

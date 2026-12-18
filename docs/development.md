@@ -62,9 +62,18 @@ where FL Studio's factory content is looked for (by default the newest `/Applica
 cargo test --workspace
 ```
 
-Tests that need an audio device are marked `#[ignore]` and run with `cargo test -p os-session -p os-app -- --ignored`. Project-file
-corpus tests run when `OPENSTUDIO_FLP_CORPUS` points to a text file listing `.flp` paths; project files are never
-committed to this repository. The watermark test (`cargo test -p watermark`) checks that every source file opens with its
+Tests that need an audio device, a real plugin, FL exports, screenshots or project-file corpora are marked
+`#[ignore = "needs <fixture>"]`, naming the environment variable they need. A normal run reports them as ignored;
+running one explicitly without its fixture fails with that message. Set the variable and run the test by name, e.g.:
+
+```bash
+OPENSTUDIO_FLP_CORPUS=paths.txt cargo test -p os-flp --test integration corpus_roundtrip_and_alignment -- --ignored
+OS_SHOT_DIR=shots cargo test -p os-app --lib browser_shots -- --ignored
+```
+
+`OPENSTUDIO_FLP_CORPUS` names a text file listing `.flp` paths, one per line; `OPENSTUDIO_FLP_PAIRS` lists
+`original<TAB>resave` pairs. Project files are never committed to this repository. The watermark test
+(`cargo test -p watermark`) checks that every source file opens with its
 header: a copyright line for each of its copyright holders, its SPDX licence identifier and the project's name.
 
 Every test binary is compiled and linked on its own, so a crate keeps its integration tests in one:

@@ -254,8 +254,10 @@ mod tests {
     /// Corpus check (OPENSTUDIO_FLP_CORPUS): every 3x Osc channel of every file is hosted by Lemon Trio from its
     /// saved state, gives the same bytes back, and an unedited save leaves the whole project as it was.
     #[test]
+    #[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
     fn corpus_osc3_channels_survive_hosting_and_saving() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+            .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
         let text = std::fs::read_to_string(list).unwrap();
         let (mut files, mut channels, mut older) = (0, 0, 0);
         let out = std::env::temp_dir().join(format!("openstudio-osc3-corpus-{}.flp", std::process::id()));

@@ -675,8 +675,10 @@ mod tests {
     /// parameter targets of the hosted Lemon Parametric EQ, and every clip whose name still ends in the parameter
     /// name ("... - Band 7 freq") points at the parameter of that name: the index maps 1:1 (spec §3, §7).
     #[test]
+    #[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
     fn corpus_eq_automation_points_at_the_same_parameters() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+            .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
         let text = std::fs::read_to_string(list).unwrap();
         let (mut checked, mut bad) = (0, Vec::new());
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {

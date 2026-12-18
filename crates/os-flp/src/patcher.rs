@@ -374,8 +374,10 @@ mod tests {
     /// Every Patcher slot state in the corpus reads (spec §1: all 35 of the FL 26 re-saves walk), and those that are a
     /// plain chain give every linked node once.
     #[test]
+    #[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
     fn corpus_patcher_states_read() {
-        let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else { return };
+        let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+            .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
         let text = std::fs::read_to_string(list).unwrap();
         let (mut states, mut chains) = (0, 0);
         for path in text.lines().map(str::trim).filter(|l| !l.is_empty()) {

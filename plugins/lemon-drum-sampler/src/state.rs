@@ -486,8 +486,9 @@ pub(crate) mod tests {
     /// The FL 26 demo projects' FPC states read and write back byte for byte (`OS_FPC_STATES` = a folder of states
     /// saved from them, read locally).
     #[test]
+    #[ignore = "needs OS_FPC_STATES (a folder of FPC states saved from FL projects)"]
     fn corpus_states_round_trip() {
-        let Ok(dir) = std::env::var("OS_FPC_STATES") else { return };
+        let dir = std::env::var("OS_FPC_STATES").expect("OS_FPC_STATES: a folder of FPC states saved from FL projects");
         let mut n = 0;
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let b = std::fs::read(e.path()).unwrap();

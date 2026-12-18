@@ -10,11 +10,10 @@
 use os_flp::{FlpFile, check_alignment};
 
 #[test]
+#[ignore = "corpus: needs OPENSTUDIO_FLP_CORPUS (a text file of .flp paths)"]
 fn corpus_roundtrip_and_alignment() {
-    let Some(list) = std::env::var_os("OPENSTUDIO_FLP_CORPUS") else {
-        eprintln!("OPENSTUDIO_FLP_CORPUS not set; skipping corpus test");
-        return;
-    };
+    let list = std::env::var_os("OPENSTUDIO_FLP_CORPUS")
+        .expect("OPENSTUDIO_FLP_CORPUS: a text file of .flp paths");
     let list = std::fs::read_to_string(&list)
         .unwrap_or_else(|e| panic!("cannot read corpus list {}: {e}", list.to_string_lossy()));
     let paths: Vec<&str> = list

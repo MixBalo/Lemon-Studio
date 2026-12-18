@@ -37,11 +37,10 @@ fn find_sample(named: &str, dir: &Path) -> Option<PathBuf> {
 }
 
 #[test]
+#[ignore = "null test: needs OPENSTUDIO_EQ_EXPORTS (a folder of .flp/.wav FL exports)"]
 fn parametric_eq_matches_fl_exports() {
-    let Some(dir) = std::env::var_os("OPENSTUDIO_EQ_EXPORTS") else {
-        eprintln!("OPENSTUDIO_EQ_EXPORTS not set; skipping the EQ null test");
-        return;
-    };
+    let dir = std::env::var_os("OPENSTUDIO_EQ_EXPORTS")
+        .expect("OPENSTUDIO_EQ_EXPORTS: a folder of .flp/.wav FL exports");
     let mut projects: Vec<PathBuf> = std::fs::read_dir(&dir)
         .unwrap_or_else(|e| panic!("{}: {e}", Path::new(&dir).display()))
         .filter_map(|e| e.ok().map(|e| e.path()))

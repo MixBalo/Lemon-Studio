@@ -1262,8 +1262,9 @@ mod tests {
 
     /// Renders the editor with a few pads loaded to `OS_SHOT_DIR` (for a look by eye).
     #[test]
+    #[ignore = "screenshot: needs OS_SHOT_DIR (a folder for the PNGs)"]
     fn render_editor() {
-        let Ok(dir) = std::env::var("OS_SHOT_DIR") else { return };
+        let dir = std::env::var("OS_SHOT_DIR").expect("OS_SHOT_DIR: a folder for the PNGs");
         let mut l = logic();
         let wav = crate::tests::wav("shot", 0.5);
         for n in [0, 1, 2, 5] {

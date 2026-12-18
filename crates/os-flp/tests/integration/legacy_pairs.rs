@@ -13,10 +13,11 @@ use os_flp::FlpFile;
 use os_flp::project::{apply, load, upgrade};
 use os_model::{ClipSource, Project};
 
-fn pairs() -> Option<Vec<(String, String)>> {
-    let list = std::env::var_os("OPENSTUDIO_FLP_PAIRS")?;
+fn pairs() -> Vec<(String, String)> {
+    let list = std::env::var_os("OPENSTUDIO_FLP_PAIRS")
+        .expect("OPENSTUDIO_FLP_PAIRS: a text file of original<TAB>resave lines");
     let text = std::fs::read_to_string(list).expect("pair list readable");
-    Some(text.lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.trim().to_string(), b.trim().to_string())).collect())
+    text.lines().filter_map(|l| l.split_once('\t')).map(|(a, b)| (a.trim().to_string(), b.trim().to_string())).collect()
 }
 
 /// The parts of a project a resave keeps, each as text to compare.
@@ -89,8 +90,9 @@ fn parts(p: &Project) -> (Vec<(&'static str, String)>, Vec<Option<String>>) {
 }
 
 #[test]
+#[ignore = "needs OPENSTUDIO_FLP_PAIRS (a text file of original<TAB>resave lines)"]
 fn older_files_read_as_their_resaves() {
-    let Some(pairs) = pairs() else { return };
+    let pairs = pairs();
     let mut failures = Vec::new();
     let mut agree = std::collections::BTreeMap::<&str, usize>::new();
     let mut whole = 0;
