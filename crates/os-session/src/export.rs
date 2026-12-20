@@ -934,6 +934,7 @@ pub fn poll(ses: &mut crate::session::Session) -> Polled {
                 ses.midi_out.notes_off();
             }
             ses.plugins.set_offline(false);
+            ses.plugins.set_export_points(0);
             lemon_sampler::stream::export_finished();
             Polled::Done(name, r)
         }

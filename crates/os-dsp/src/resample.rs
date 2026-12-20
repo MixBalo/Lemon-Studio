@@ -36,6 +36,33 @@ pub enum Quality {
     Exact,
 }
 
+/// How wide a read's window is: the ratio's own, or an export's fixed window in points.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Width {
+    /// [`half_width`] of the ratio: 16 frames either side up to a ratio of 16.5, then wider.
+    #[default]
+    Ratio,
+    /// An export's resampling window, in points (the whole width): 2 or less is linear, else half the points
+    /// rounded up as frames either side (at most [`N_MAX`]).
+    Points(u32),
+}
+
+impl Width {
+    /// Frames either side a read at `ratio` uses (1 for a linear read, whose two frames are the position's own and
+    /// the next).
+    pub fn frames(self, ratio: f64) -> usize {
+        match self {
+            Width::Ratio => half_width(ratio),
+            Width::Points(p) if p <= 2 => 1,
+            Width::Points(p) => ((p as usize).div_ceil(2)).clamp(1, N_MAX),
+        }
+    }
+
+    /// A 2-point read: between the frame at the position and the one after it.
+    pub fn linear(self) -> bool {
+        matches!(self, Width::Points(p) if p <= 2)
+    }
+}
 /// Frames either side at playback ratio `ratio` (source frames per output sample): 16 up to 16.5, then `Round(ratio)
 /// + 3` rounded down to a multiple of 4, at most 512.
 pub fn half_width(ratio: f64) -> usize {
@@ -160,7 +187,7 @@ pub fn weights(f: f64, ratio: f64, n: usize, quality: Quality, w: &mut [f32]) {
 
 /// One stereo frame read at source position `pos` (>= 0) and ratio `ratio`. Frames before the first read the first
 /// frame and frames past the last read the last one. At a ratio of 1 on a whole position the frame comes out as it is.
-pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality) -> (f32, f32) {
+pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality, width: Width) -> (f32, f32) {
     let len = left.len().min(right.len());
     if len == 0 {
         return (0.0, 0.0);
@@ -172,11 +199,17 @@ pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality)
         let i = (k0 as usize).min(len - 1);
         return (left[i], right[i]);
     }
-    let n = half_width(ratio);
+    if width.linear() {
+        let i = (k0.max(0) as usize).min(len - 1);
+        let j = (i + 1).min(len - 1);
+        let x = f as f32;
+        return (left[i] + (left[j] - left[i]) * x, right[i] + (right[j] - right[i]) * x);
+    }
+    let n = width.frames(ratio);
     let mut small = [0.0f32; 2 * N_MIN];
     let mut big;
-    let w: &mut [f32] = if n == N_MIN {
-        &mut small
+    let w: &mut [f32] = if n <= N_MIN {
+        &mut small[..2 * n]
     } else {
         big = [0.0f32; 2 * N_MAX];
         &mut big[..2 * n]
@@ -201,7 +234,7 @@ pub fn read(left: &[f32], right: &[f32], pos: f64, ratio: f64, quality: Quality)
 }
 
 /// The frames a [`read`] at `pos` and `ratio` of a sample of `len` frames uses: the first and the last (inclusive).
-pub fn reach(len: usize, pos: f64, ratio: f64) -> (usize, usize) {
+pub fn reach(len: usize, pos: f64, ratio: f64, width: Width) -> (usize, usize) {
     if len == 0 {
         return (0, 0);
     }
@@ -213,13 +246,17 @@ pub fn reach(len: usize, pos: f64, ratio: f64) -> (usize, usize) {
         let i = k0.min(last) as usize;
         return (i, i);
     }
-    let n = half_width(ratio) as i64;
+    if width.linear() {
+        let i = k0.clamp(0, last) as usize;
+        return (i, (k0 + 1).clamp(0, last) as usize);
+    }
+    let n = width.frames(ratio) as i64;
     ((k0 - n + 1).clamp(0, last) as usize, (k0 + n).clamp(0, last) as usize)
 }
 
 /// [`read`] of a sample of `len` frames that are not in one slice: `at(i)` gives frame `i` (both sides), for `i` in
 /// [`reach`]. The same arithmetic in the same order, so the same frames give the same result to the bit.
-pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(usize) -> (f32, f32)) -> (f32, f32) {
+pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, width: Width, at: impl Fn(usize) -> (f32, f32)) -> (f32, f32) {
     if len == 0 {
         return (0.0, 0.0);
     }
@@ -229,11 +266,18 @@ pub fn read_by(len: usize, pos: f64, ratio: f64, quality: Quality, at: impl Fn(u
     if f == 0.0 && ratio.abs() == 1.0 {
         return at((k0 as usize).min(len - 1));
     }
-    let n = half_width(ratio);
+    if width.linear() {
+        let i = (k0.max(0) as usize).min(len - 1);
+        let (a, b) = at(i);
+        let (c, d) = at((i + 1).min(len - 1));
+        let x = f as f32;
+        return (a + (c - a) * x, b + (d - b) * x);
+    }
+    let n = width.frames(ratio);
     let mut small = [0.0f32; 2 * N_MIN];
     let mut big;
-    let w: &mut [f32] = if n == N_MIN {
-        &mut small
+    let w: &mut [f32] = if n <= N_MIN {
+        &mut small[..2 * n]
     } else {
         big = [0.0f32; 2 * N_MAX];
         &mut big[..2 * n]
@@ -293,20 +337,20 @@ mod tests {
         let one = vec![0.5f32; 4000];
         for q in [Quality::Table, Quality::Exact] {
             for &(pos, ratio) in &[(100.25, 0.9187), (2000.5, 1.0), (1500.7, 1.7), (1500.1, 3.0)] {
-                let (l, r) = read(&one, &one, pos, ratio, q);
+                let (l, r) = read(&one, &one, pos, ratio, q, Width::Ratio);
                 assert!((l - 0.5).abs() < 2e-3 && l == r, "{q:?} {pos} {ratio}: {l}");
             }
             // Edges hold the first and last frames.
-            let (l, _) = read(&one, &one, 0.3, 0.9187, q);
+            let (l, _) = read(&one, &one, 0.3, 0.9187, q, Width::Ratio);
             assert!((l - 0.5).abs() < 2e-3);
-            let (l, _) = read(&one, &one, 3999.6, 0.9187, q);
+            let (l, _) = read(&one, &one, 3999.6, 0.9187, q, Width::Ratio);
             assert!((l - 0.5).abs() < 2e-3);
         }
         // A 1 kHz tone at 48 kHz read between its samples.
         let tone: Vec<f32> = (0..4000).map(|i| (i as f64 * 2.0 * PI * 1000.0 / 48000.0).sin() as f32).collect();
         for q in [Quality::Table, Quality::Exact] {
             for &p in &[1000.5, 1234.25, 2000.9] {
-                let (l, _) = read(&tone, &tone, p, 0.9187, q);
+                let (l, _) = read(&tone, &tone, p, 0.9187, q, Width::Ratio);
                 let want = (p * 2.0 * PI * 1000.0 / 48000.0).sin() as f32;
                 assert!((l - want).abs() < 2e-3, "{q:?} at {p}: {l} vs {want}");
             }
@@ -316,8 +360,26 @@ mod tests {
     #[test]
     fn a_whole_position_at_ratio_one_is_the_frame() {
         let x: Vec<f32> = (0..100).map(|i| i as f32 * 0.01).collect();
-        assert_eq!(read(&x, &x, 42.0, 1.0, Quality::Table), (0.42, 0.42));
-        assert_eq!(read(&x, &x, 42.0, 1.0, Quality::Exact), (0.42, 0.42));
+        assert_eq!(read(&x, &x, 42.0, 1.0, Quality::Table, Width::Ratio), (0.42, 0.42));
+        assert_eq!(read(&x, &x, 42.0, 1.0, Quality::Exact, Width::Ratio), (0.42, 0.42));
+    }
+
+    // An export's fixed window: 2 points is linear between the two frames around the position; a wider window reads
+    // the exact formula at that many points, whatever the ratio.
+    #[test]
+    fn an_export_window_is_linear_at_two_points_and_the_formula_wider() {
+        let tone: Vec<f32> = (0..4000).map(|i| (i as f64 * 2.0 * PI * 12000.0 / 48000.0).sin() as f32).collect();
+        let (pos, ratio) = (1000.5, 0.9187);
+        let want = (pos * 2.0 * PI * 12000.0 / 48000.0).sin() as f32;
+        let (linear, _) = read(&tone, &tone, pos, ratio, Quality::Exact, Width::Points(2));
+        let mid = (tone[1000] + tone[1001]) * 0.5;
+        assert_eq!(linear, mid, "two points is the average of the two frames at a half position");
+        assert!((linear - want).abs() > 0.1, "the 12 kHz tone is badly aliased by linear interpolation: {linear} vs {want}");
+        let (wide, _) = read(&tone, &tone, pos, ratio, Quality::Exact, Width::Points(64));
+        assert!((wide - want).abs() < 1e-2, "64 points keeps the tone: {wide} vs {want}");
+        // A width's frames are the points' half, rounded up, and the ratio's own without one.
+        assert_eq!((Width::Points(2).frames(ratio), Width::Points(27).frames(ratio), Width::Points(64).frames(ratio)), (1, 14, 32));
+        assert_eq!(Width::Ratio.frames(ratio), half_width(ratio));
     }
 
     // A read through a frame function is the slice read to the bit, and touches only the frames `reach` names.
@@ -326,16 +388,18 @@ mod tests {
         let left: Vec<f32> = (0..3000).map(|i| ((i * 7919) % 1000) as f32 / 1000.0 - 0.5).collect();
         let right: Vec<f32> = left.iter().rev().copied().collect();
         for q in [Quality::Table, Quality::Exact] {
-            for &ratio in &[0.5, 1.0, 1.0884, 3.0, 17.0, 40.0, 900.0] {
-                for &pos in &[0.0, 0.25, 7.0, 15.5, 1000.0, 1000.3, 2990.7, 2999.0, 3200.5] {
-                    let (lo, hi) = reach(left.len(), pos, ratio);
-                    let at = |i: usize| {
-                        assert!(i >= lo && i <= hi, "{i} outside {lo}..={hi}");
-                        (left[i], right[i])
-                    };
-                    let a = read(&left, &right, pos, ratio, q);
-                    let b = read_by(left.len(), pos, ratio, q, at);
-                    assert_eq!((a.0.to_bits(), a.1.to_bits()), (b.0.to_bits(), b.1.to_bits()), "{q:?} {ratio} {pos}");
+            for width in [Width::Ratio, Width::Points(2), Width::Points(27), Width::Points(64), Width::Points(512)] {
+                for &ratio in &[0.5, 1.0, 1.0884, 3.0, 17.0, 40.0, 900.0] {
+                    for &pos in &[0.0, 0.25, 7.0, 15.5, 1000.0, 1000.3, 2990.7, 2999.0, 3200.5] {
+                        let (lo, hi) = reach(left.len(), pos, ratio, width);
+                        let at = |i: usize| {
+                            assert!(i >= lo && i <= hi, "{i} outside {lo}..={hi}");
+                            (left[i], right[i])
+                        };
+                        let a = read(&left, &right, pos, ratio, q, width);
+                        let b = read_by(left.len(), pos, ratio, q, width, at);
+                        assert_eq!((a.0.to_bits(), a.1.to_bits()), (b.0.to_bits(), b.1.to_bits()), "{q:?} {width:?} {ratio} {pos}");
+                    }
                 }
             }
         }

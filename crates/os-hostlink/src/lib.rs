@@ -26,6 +26,7 @@
 // spec: plugins/host-link.md
 
 pub mod levels;
+pub mod points;
 pub mod state;
 
 /// Name passed to `RegisterWindowMessageW`.

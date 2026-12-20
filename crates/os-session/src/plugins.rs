@@ -670,6 +670,11 @@ impl Plugins {
             if [LEMON_SAMPLER, crate::osc3::LEMON_TRIO, crate::citrus::CITRUS].contains(&a.desc.name.as_str()) {
                 p.use_channel_levels();
             }
+            if a.desc.name == LEMON_SAMPLER {
+                // The Export form's Resampling choice reaches its voices (spec: plugins/host-link.md "Export
+                // resampling").
+                p.use_export_points();
+            }
             if a.desc.name == crate::citrus::CITRUS {
                 p.use_param_aliases(crate::citrus::SYTRUS_PARAMS);
             }
@@ -1090,6 +1095,17 @@ impl Plugins {
         for h in self.hosted.values() {
             if let Ok(mut p) = h.plugin.lock() {
                 p.set_offline(offline);
+            }
+        }
+    }
+
+    /// Hands the export's resampling window, in points, to every instance that takes it (Lemon Sampler), so its voices
+    /// resample as the engine's own do; 0 returns them to live playback's width. The window reaches each instance at
+    /// the start of its next block, before the notes there (spec: plugins/host-link.md "Export resampling").
+    pub fn set_export_points(&mut self, points: u32) {
+        for h in self.hosted.values() {
+            if let Ok(mut p) = h.plugin.lock() {
+                p.set_export_points(points);
             }
         }
     }

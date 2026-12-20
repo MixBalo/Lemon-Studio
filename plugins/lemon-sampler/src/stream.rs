@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering}
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::Thread;
 
-use os_dsp::resample::{self, Quality, N_MAX};
+use os_dsp::resample::{self, Quality, Width, N_MAX};
 use os_dsp::tone::Tones;
 
 use crate::dsp::MAX_VOICES;
@@ -727,9 +727,9 @@ impl Played {
     /// One frame read at `pos` and `ratio` as [`resample::read`] reads the sample in memory: from the held frames or
     /// the voice's ring. `None` while its frames are not in (live playback; the reader is asked for them). With `wait`
     /// (an offline render) the frames are read now instead.
-    pub fn read(&self, feed: &mut Feed, pos: f64, ratio: f64, quality: Quality, wait: bool) -> Option<(f32, f32)> {
+    pub fn read(&self, feed: &mut Feed, pos: f64, ratio: f64, quality: Quality, width: Width, wait: bool) -> Option<(f32, f32)> {
         let n = self.frames();
-        let (lo, hi) = resample::reach(n, pos, ratio);
+        let (lo, hi) = resample::reach(n, pos, ratio, width);
         loop {
             // The voice's ring, once the frames are in.
             if let Some(i) = feed.slot {
@@ -743,7 +743,7 @@ impl Played {
                             slot.used.store(pack(feed.req, rel), Ordering::Release);
                         }
                         let s = feed.start;
-                        return Some(resample::read_by(n, pos, ratio, quality, |x| ring.at(x - s)));
+                        return Some(resample::read_by(n, pos, ratio, quality, width, |x| ring.at(x - s)));
                     }
                 }
             }
@@ -752,7 +752,7 @@ impl Played {
                 if h.end() < n {
                     self.aim(feed, h.end().saturating_sub(OVERLAP).max(h.start));
                 }
-                return Some(resample::read_by(n, pos, ratio, quality, |x| h.at(x)));
+                return Some(resample::read_by(n, pos, ratio, quality, width, |x| h.at(x)));
             }
             // Not in: the ring is on its way here, or is sent here.
             let coming = feed.slot.is_some() && lo >= feed.start + feed.released && hi < feed.start + feed.released + RING;

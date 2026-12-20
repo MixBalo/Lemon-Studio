@@ -23,7 +23,7 @@ use std::sync::{Arc, Mutex};
 
 use nih_plug::prelude::*;
 use os_engine::Sample;
-use os_plugkit::levels::Levels;
+use os_plugkit::hostlink::HostLink;
 
 use params::{DiskKey, FxKey, Live, SamplerParams};
 
@@ -738,7 +738,7 @@ impl LemonSampler {
     }
 
     /// One note event (between the block's renders): `blk` follows a pitch bend.
-    fn event(&mut self, ev: NoteEvent<Levels>, blk: &mut dsp::Block, tempo: f64) {
+    fn event(&mut self, ev: NoteEvent<HostLink>, blk: &mut dsp::Block, tempo: f64) {
         match ev {
             NoteEvent::NoteOn { note, velocity, voice_id, .. } => self.engine.note_on_id(note, velocity, voice_id, blk),
             NoteEvent::NoteOff { note, .. } => self.engine.note_off(note, blk),
@@ -763,7 +763,10 @@ impl LemonSampler {
                 *blk = block(&self.params, tempo, self.bend);
             }
             NoteEvent::MidiCC { cc: 120 | 123, .. } => self.engine.all_off(),
-            NoteEvent::MidiSysEx { message: Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+            NoteEvent::MidiSysEx { message: HostLink::Levels(volume, pan), .. } => self.engine.set_levels(volume, pan),
+            // The Export form's Resampling choice, so this instance's voices resample as the engine's do (spec:
+            // plugins/host-link.md "Export resampling").
+            NoteEvent::MidiSysEx { message: HostLink::Points(points), .. } => self.engine.set_export_points(points),
             _ => {}
         }
     }
@@ -795,7 +798,7 @@ impl Plugin for LemonSampler {
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
-    type SysExMessage = Levels;
+    type SysExMessage = HostLink;
     type BackgroundTask = Task;
 
     fn params(&self) -> Arc<dyn Params> {
@@ -954,7 +957,7 @@ mod tests {
         p
     }
 
-    fn note_on(id: i32) -> NoteEvent<Levels> {
+    fn note_on(id: i32) -> NoteEvent<HostLink> {
         NoteEvent::NoteOn { timing: 0, voice_id: Some(id), channel: 0, note: 60, velocity: 100.0 / 128.0 }
     }
 
@@ -963,7 +966,7 @@ mod tests {
     }
 
     /// Plays note `id` with `events` sent after its note on; the level of each side over the last half of 9600 frames.
-    fn level(hz: f64, events: &[NoteEvent<Levels>]) -> (f32, f32) {
+    fn level(hz: f64, events: &[NoteEvent<HostLink>]) -> (f32, f32) {
         let mut p = plugin(hz);
         let mut blk = block(&p.params, 130.0, 0.0);
         p.event(note_on(3), &mut blk, 130.0);
@@ -1040,10 +1043,10 @@ mod tests {
     #[test]
     fn the_host_link_message_sets_the_channel_levels() {
         let bytes = os_hostlink::levels::encode(0.5, -1.0);
-        let ev = NoteEvent::<Levels>::from_midi(0, &bytes).expect("a SysEx message");
-        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: Levels(0.5, -1.0) });
-        assert!(NoteEvent::<Levels>::from_midi(0, &[0xF0, 0x7D, 0x01, 0xF7]).is_err());
-        let play = |levels: Option<NoteEvent<Levels>>| {
+        let ev = NoteEvent::<HostLink>::from_midi(0, &bytes).expect("a SysEx message");
+        assert_eq!(ev, NoteEvent::MidiSysEx { timing: 0, message: HostLink::Levels(0.5, -1.0) });
+        assert!(NoteEvent::<HostLink>::from_midi(0, &[0xF0, 0x7D, 0x01, 0xF7]).is_err());
+        let play = |levels: Option<NoteEvent<HostLink>>| {
             let mut p = plugin(1000.0);
             let mut blk = block(&p.params, 130.0, 0.0);
             if let Some(ev) = levels {
@@ -1060,6 +1063,54 @@ mod tests {
         let (l, r) = play(Some(ev));
         assert!(r0 > 0.3 && r == 0.0, "panned hard left: {r}");
         assert!((l - l0 * 0.5).abs() < 1e-4 * l0, "{l} {l0}");
+    }
+
+    // spec: plugins/host-link.md "Export resampling": the Export form's window reaches the voices' reads, so 2 points
+    // (linear) aliases a tone a wide window keeps, and 0 is live playback's own width again.
+    #[test]
+    fn the_export_window_changes_how_the_voices_resample() {
+        // A 12 kHz tone at 44.1 kHz, played by an engine at 48 kHz: the ratio is 0.91875, a read between frames.
+        let x: Vec<f32> = (0..44100)
+            .map(|i| (2.0 * std::f64::consts::PI * 12000.0 * i as f64 / 44100.0).sin() as f32 * 0.5)
+            .collect();
+        let render = |points: Option<u32>| {
+            let mut p = LemonSampler::default();
+            p.engine.set_rate(48000.0);
+            p.engine.sample = Some(Arc::new(Sample { rate: 44100, left: x.clone(), right: x.clone() }));
+            p.engine.quality = os_dsp::resample::Quality::Exact;
+            if let Some(points) = points {
+                p.engine.set_export_points(points);
+            }
+            let mut blk = block(&p.params, 130.0, 0.0);
+            p.event(note_on(3), &mut blk, 130.0);
+            let (mut l, mut r) = (vec![0.0; 9600], vec![0.0; 9600]);
+            p.engine.render(&mut l, &mut r, &blk);
+            l[4800..].to_vec()
+        };
+        // How far each render is from the tone it should be (its own samples, read where the tone is).
+        let error = |out: &[f32]| {
+            (0..out.len())
+                .map(|k| {
+                    let t = (4800 + k) as f64 * (44100.0 / 48000.0);
+                    let want = (2.0 * std::f64::consts::PI * 12000.0 * t / 44100.0).sin() as f32 * 0.5;
+                    (out[k] - want).abs()
+                })
+                .fold(0.0f32, f32::max)
+        };
+        let live = render(None);
+        let linear = render(Some(2));
+        let wide = render(Some(64));
+        let (e_linear, e_wide) = (error(&linear), error(&wide));
+        assert!(e_linear > 0.1, "2 points is linear: it aliases the 12 kHz tone ({e_linear})");
+        assert!(e_wide < 0.02, "64 points keeps it ({e_wide})");
+        let bits = |out: &[f32]| out.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        // Live playback's own width at this ratio is 16 frames either side, i.e. 32 points.
+        let same = render(Some(32));
+        assert_eq!(bits(&live), bits(&same), "32 points is the ratio's own width here");
+        assert_ne!(bits(&live), bits(&wide), "64 points is wider than playback's own");
+        // 0 is live playback's width again.
+        let back = render(Some(0));
+        assert_eq!(bits(&back), bits(&live));
     }
 
     /// A WAV file: `channels`, 16-bit, `frames` of silence, then an `smpl` chunk with one loop when given.

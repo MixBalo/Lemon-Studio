@@ -29,7 +29,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
-use os_plugkit::levels::Levels as ChannelLevels;
+use os_plugkit::hostlink::HostLink;
 
 use engine::{Citrus, NoteOn};
 use voice::Levels;
@@ -204,7 +204,7 @@ const MOD_Y_POLY: u32 = 2;
 
 /// The mod X / Y offsets the host gives voice `id` right after its note-on at `timing` (the events after it, `rest`):
 /// the note's voices start with them.
-fn start_mods(rest: &[NoteEvent<ChannelLevels>], timing: u32, id: i32) -> [f32; 2] {
+fn start_mods(rest: &[NoteEvent<HostLink>], timing: u32, id: i32) -> [f32; 2] {
     let mut mods = [0.0; 2];
     for e in rest.iter().take_while(|e| e.timing() == timing) {
         if let NoteEvent::PolyModulation { voice_id, poly_modulation_id, normalized_offset, .. } = *e
@@ -226,7 +226,7 @@ pub struct CitrusPlugin {
     ringing: Vec<Held>,
     bend: f32,
     /// The block's events, read ahead for a note's mods.
-    events: Vec<NoteEvent<ChannelLevels>>,
+    events: Vec<NoteEvent<HostLink>>,
 }
 
 impl Default for CitrusPlugin {
@@ -323,7 +323,7 @@ impl Plugin for CitrusPlugin {
     const MIDI_INPUT: MidiConfig = MidiConfig::MidiCCs;
     const SAMPLE_ACCURATE_AUTOMATION: bool = false;
 
-    type SysExMessage = ChannelLevels;
+    type SysExMessage = HostLink;
     type BackgroundTask = ();
 
     fn params(&self) -> Arc<dyn Params> {
@@ -439,7 +439,7 @@ impl Plugin for CitrusPlugin {
                     }
                 }
                 // The channel's volume and pan from Lemon Studio (spec: plugins/host-link.md "Channel levels").
-                NoteEvent::MidiSysEx { message: ChannelLevels(volume, pan), .. } => self.engine.set_channel(volume, pan),
+                NoteEvent::MidiSysEx { message: HostLink::Levels(volume, pan), .. } => self.engine.set_channel(volume, pan),
                 NoteEvent::MidiPitchBend { value, .. } => {
                     // ±2 semitones, as the other Lemon instruments.
                     self.bend = (value * 2.0 - 1.0) * 200.0;
