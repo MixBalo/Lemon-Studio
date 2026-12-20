@@ -773,8 +773,14 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
     let tw = (tr.w / Tab::ALL.len() as f32).floor();
     for (i, tb) in Tab::ALL.into_iter().enumerate() {
         let r = Rect::new(tr.x + i as f32 * tw, tr.y, tw, tr.h);
-        let hov = ui.hit(r, Action::RackGraphTab(i), tb.label());
-        let c = if tb == tab { ui.t.a(tb.color()) } else if hov { t.glyph } else { t.text_dim };
+        let disabled = tb == Tab::Rel;
+        let hov = if disabled {
+            ui.off(r, tb.label());
+            false
+        } else {
+            ui.hit(r, Action::RackGraphTab(i), tb.label())
+        };
+        let c = if disabled { ui.t.menu_pop_dim } else if tb == tab { ui.t.a(tb.color()) } else if hov { t.glyph } else { t.text_dim };
         ui.c.push_clip(r);
         ui.c.text_center(Font::new(12), r, c, tb.label());
         ui.c.pop_clip();
