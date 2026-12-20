@@ -809,7 +809,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Check("Alternate meter scale", false),
                 Check("Show startup splash screen", true),
                 Check("Restore previous state after solo", false),
-                Check("Hide plugin window strip by default", true),
+                Check("Hide plugin window strip by default", false),
                 Check("Silent startup", false),
                 Check("Monophonic painting in piano roll", false),
                 Check("Create automation clips at the playback position", true),

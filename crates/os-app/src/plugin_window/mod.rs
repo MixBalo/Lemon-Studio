@@ -443,11 +443,11 @@ pub struct State {
 }
 
 impl State {
-    /// A new frame's state: strip shown, the plug tab, no hint or preset.
+    /// A new frame's state: strip shown unless `prefs::HIDE_PLUGIN_TOOLBAR` is on, the plug tab, no hint or preset.
     pub fn new(info: ChannelInfo, editor: (f32, f32), detached: bool) -> State {
         State {
             info,
-            strip: true,
+            strip: !crate::prefs::check(&crate::prefs::HIDE_PLUGIN_TOOLBAR),
             pages: vec![PageIcon::Plugin],
             page: 0,
             misc: false,
@@ -1469,6 +1469,25 @@ mod tests {
         st.left_up(200.0, 15.0);
         assert_eq!(st.left_down(200.0, 15.0, true, &screen), Reply::Maximize);
         assert_eq!(st.maximize((300, 300), Some(((0, 100), (1200.0, 700.0)))), Some((0, 100)), "maximized again");
+    }
+
+    /// "Hide plugin window strip by default" (`prefs::HIDE_PLUGIN_TOOLBAR`): off, a new plugin window shows its strip
+    /// (as before); on, a new one starts hidden while the gear still shows or hides it.
+    #[test]
+    fn plugin_window_strip_default_follows_the_setting() {
+        let c = &crate::prefs::HIDE_PLUGIN_TOOLBAR;
+        assert!(!crate::prefs::check(c), "the strip stays shown by default");
+        let info = || ChannelInfo { name: "Keys".into(), target: "Master".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: Some(Default::default()), icon: None };
+        assert!(State::new(info(), (480.0, 270.0), false).strip);
+        crate::prefs::set_check(c, true);
+        let mut st = State::new(info(), (480.0, 270.0), false);
+        assert!(!st.strip, "a new window starts without its strip");
+        let screen = |_: f32, _: f32| (0, 0);
+        assert_eq!(st.left_down(34.0, 15.0, false, &screen), Reply::Relayout);
+        assert!(st.strip, "the gear shows it again");
+        assert_eq!(part_at(&st, 34.0, 15.0), Some(Part::Gear));
+        crate::prefs::set_check(c, false);
+        assert!(State::new(info(), (480.0, 270.0), false).strip);
     }
 
     #[test]
