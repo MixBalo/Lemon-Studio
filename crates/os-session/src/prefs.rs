@@ -577,6 +577,32 @@ pub const EXTERNAL_INPUT: Combo = Combo {
     default: 0,
 };
 
+/// Declared checks that are saved and shown but not used yet: the settings page greys them out with a hint
+/// instead of letting a click toggle them.
+pub const INERT_CHECKS: &[&Check] = &[
+    &TYPING_PRIORITY_OFF,
+    &SILENT_STARTUP,
+    &UNDONE_RECORDINGS_TO_BIN,
+    &FAST_SAMPLE_PREVIEW,
+    &FORCE_REFRESHES,
+    &INVERT_PENCIL_BUTTONS,
+    &ALIGN_TICK_LENGTHS,
+];
+
+/// Declared combos that are saved and shown but not used yet: the settings page greys them out with a hint
+/// instead of opening their choices.
+pub const INERT_COMBOS: &[&Combo] = &[&CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &RESAMPLING_QUALITY];
+
+/// Whether the check labelled `label` is declared but not used yet (`INERT_CHECKS`).
+pub fn inert_check(label: &str) -> bool {
+    INERT_CHECKS.iter().any(|c| c.label == label)
+}
+
+/// Whether the combo labelled `label` is declared but not used yet (`INERT_COMBOS`).
+pub fn inert_combo(label: &str) -> bool {
+    INERT_COMBOS.iter().any(|c| c.label == label)
+}
+
 /// The declared checks.
 pub const CHECKS: &[&Check] = &[
     &RESTORE_AFTER_SOLO,

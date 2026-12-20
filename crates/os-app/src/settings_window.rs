@@ -367,8 +367,8 @@ mod tests {
     // spec: ui/settings-choices.md "Advanced: Fast sample preview, Auto keep long audio on disk, Threaded project
     // sample loading (2026-10-16)", "Advanced: Cursors scaling and Legacy scaling (2026-10-16)"
     /// General ▸ Advanced: the sample checks and the two scaling lists have the defaults as found and are kept in the
-    /// settings file; on the page each is live: a click toggles a check, a combo lists its choices (Cursors scaling
-    /// those of Main GUI scaling) and keeps the one picked.
+    /// settings file; on the page the working controls toggle and pick, while Fast sample preview and the two
+    /// scaling lists are greyed out with their stored state and change nothing.
     #[test]
     fn advanced_sample_and_scaling_settings() {
         let checks = |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
@@ -376,7 +376,12 @@ mod tests {
         let s = Store::parse("");
         assert_eq!((checks(&s), combos(&s)), ([true, true, false], (0, 0)), "as found");
         let s = Store::parse(
-            "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
+            "fast_sample_preview=0
+auto_keep_long_audio_on_disk=0
+threaded_project_sample_loading=1
+cursors_scaling=250%
+legacy_scaling=300%
+",
         );
         assert_eq!((checks(&s), combos(&s)), ([false, false, true], (6, 3)));
         assert_eq!(CURSORS_SCALING.choices, MAIN_GUI_SCALING.choices);
@@ -387,24 +392,30 @@ mod tests {
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language", "Input", "Undo history", "Hints and warnings", "Miscellaneous"]);
         app.paint(&mut c, None);
-        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
+        for k in [&AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
             assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)), "{} is not greyed out", k.label);
         }
-        for (k, pick) in [(&CURSORS_SCALING, 5), (&LEGACY_SCALING, 2)] {
-            let combo = |app: &App| {
-                app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == k.label)).map(|h| h.rect)
-            };
-            let r = combo(&app).unwrap_or_else(|| panic!("{} works", k.label));
+        // Fast sample preview is stored and shown but not used yet: greyed with a hint, a click changes nothing.
+        assert!(check(&FAST_SAMPLE_PREVIEW));
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(FAST_SAMPLE_PREVIEW.label))));
+        let r = hit_rect(&app, &Action::Placeholder(FAST_SAMPLE_PREVIEW.label));
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(FAST_SAMPLE_PREVIEW.label) && h.hint == "Fast sample preview: not available yet"));
+        click(&mut app, &mut c, r);
+        assert!(check(&FAST_SAMPLE_PREVIEW), "a greyed click does not toggle it");
+        assert_eq!(app.state.message.as_deref(), Some("Fast sample preview: not available yet"));
+        for k in [&CURSORS_SCALING, &LEGACY_SCALING] {
+            let before = index(k);
+            assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(k.label) && h.hint == format!("{}: not available yet", k.label)));
+            assert!(!app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == k.label)));
+            let r = hit_rect(&app, &Action::Placeholder(k.label));
             click(&mut app, &mut c, r);
-            let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
-            assert_eq!(labels, k.choices, "{}", k.label);
-            let item = hit_rect(&app, &Action::PlPopup(pick));
-            click(&mut app, &mut c, item);
-            assert_eq!(index(k), pick, "{}", k.label);
+            assert_eq!(index(k), before, "a greyed combo keeps its choice");
+            assert!(app.state.playlist.popup.is_none(), "no menu opens");
+            assert_eq!(app.state.message.as_deref(), Some(format!("{}: not available yet", k.label).as_str()));
         }
         for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
             set_check(k, k.default);
@@ -416,13 +427,16 @@ mod tests {
     // spec: ui/settings-choices.md "Display: PPI ruler, Force refreshes, Thick lines, High visibility (2026-10-16)",
     // "Input: Optimize for (2026-10-16)"
     /// Force refreshes (on), Thick lines (off) and Optimize for (Multi-button mouse, of three) have their defaults and
-    /// are kept in the settings file; on the General page Force refreshes toggles and Optimize for lists its choices
-    /// and keeps the one picked.
+    /// are kept in the settings file; on the General page Force refreshes and Optimize for are greyed out with their
+    /// stored state (nothing reads them yet), while their parsing stays.
     #[test]
     fn display_and_input_settings() {
         let s = Store::parse("");
         assert_eq!((check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)), (true, false, 0));
-        let s = Store::parse("force_refreshes=0\nthick_lines=1\noptimize_for=Multi-touch monitor\n");
+        let s = Store::parse("force_refreshes=0
+thick_lines=1
+optimize_for=Multi-touch monitor
+");
         assert_eq!((check_in(&s, &FORCE_REFRESHES), check_in(&s, &THICK_LINES), index_in(&s, &OPTIMIZE_FOR)), (false, true, 2));
         assert_eq!(OPTIMIZE_FOR.choices, ["Multi-button mouse", "Pencil", "Multi-touch monitor"]);
         assert_eq!((find_check("Force refreshes"), find_check("Thick lines")), (Some(&FORCE_REFRESHES), Some(&THICK_LINES)));
@@ -432,21 +446,19 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.paint(&mut c, None);
-        let r = hit_rect(&app, &Action::Settings(SAct::Check(FORCE_REFRESHES.label)));
-        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label)), "not greyed out");
-        click(&mut app, &mut c, r);
-        assert!(!check(&FORCE_REFRESHES));
-        assert_eq!(app.state.message.as_deref(), Some("Force refreshes: off"));
-        let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == OPTIMIZE_FOR.label)).map(|h| h.rect).expect("the combo works")
-        };
-        let r = combo(&app);
-        click(&mut app, &mut c, r);
-        let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("its menu").items.iter().map(|it| it.label.to_string()).collect();
-        assert_eq!(labels, OPTIMIZE_FOR.choices);
-        let item = hit_rect(&app, &Action::PlPopup(1));
-        click(&mut app, &mut c, item);
-        assert_eq!((choice(&OPTIMIZE_FOR), app.state.message.as_deref()), ("Pencil", Some("Optimize for: Pencil")));
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(FORCE_REFRESHES.label))));
+        let greyed = app.hits.iter().rev().find(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label)).map(|h| h.rect).expect("greyed out");
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(FORCE_REFRESHES.label) && h.hint == "Force refreshes: not available yet"));
+        click(&mut app, &mut c, greyed);
+        assert!(check(&FORCE_REFRESHES), "a click changes nothing");
+        assert_eq!(app.state.message.as_deref(), Some("Force refreshes: not available yet"));
+        assert!(!app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == OPTIMIZE_FOR.label)));
+        let greyed = app.hits.iter().rev().find(|h| h.action == Action::Placeholder(OPTIMIZE_FOR.label)).map(|h| h.rect).expect("greyed out");
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(OPTIMIZE_FOR.label) && h.hint == "Optimize for: not available yet"));
+        click(&mut app, &mut c, greyed);
+        assert_eq!(choice(&OPTIMIZE_FOR), "Multi-button mouse", "a click picks nothing");
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.message.as_deref(), Some("Optimize for: not available yet"));
         set_check(&FORCE_REFRESHES, true);
         set_choice(&OPTIMIZE_FOR, 0);
     }
@@ -519,15 +531,19 @@ mod tests {
 
     // spec: ui/settings-choices.md "Input / output: Auto close; CPU and Mixer: Smart disable, Align tick lengths,
     // Resampling quality (2026-10-16)"
-    /// Auto close (off), Smart disable (on), Align tick lengths (off) and Resampling quality (24-point sinc, of nine,
-    /// under three grey headings) have the defaults as found and are kept in the settings file; on the Audio page
-    /// each is live: a click toggles a check, the combo lists its choices and keeps the one picked.
+    /// Auto close (off), Smart disable (on), Align tick lengths (off) and Resampling quality (24-point sinc, of nine)
+    /// have the defaults as found and are kept in the settings file; on the Audio page Auto close and Smart disable
+    /// work, while Align tick lengths and Resampling quality are greyed out with their stored state.
     #[test]
     fn audio_cpu_and_mixer_settings() {
         let checks = |s: &Store| [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS].map(|c| check_in(s, c));
         let s = Store::parse("");
         assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([false, true, false], 3), "as found");
-        let s = Store::parse("auto_close=1\nsmart_disable=0\nalign_tick_lengths=1\nresampling_quality=512-point sinc\n");
+        let s = Store::parse("auto_close=1
+smart_disable=0
+align_tick_lengths=1
+resampling_quality=512-point sinc
+");
         assert_eq!((checks(&s), index_in(&s, &RESAMPLING_QUALITY)), ([true, false, true], 8));
         assert_eq!(
             RESAMPLING_QUALITY.choices,
@@ -539,29 +555,26 @@ mod tests {
         let mut app = App::new(None);
         app.open_settings(settings::AUDIO);
         app.paint(&mut c, None);
-        for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
+        for k in [&AUTO_CLOSE, &SMART_DISABLE] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
             assert_eq!(check(k), !was, "{} toggles", k.label);
             assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(k.label)), "{} is not greyed out", k.label);
         }
-        let combo = |app: &App| {
-            app.hits.iter().rev().find(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == RESAMPLING_QUALITY.label)).map(|h| h.rect).expect("the combo works")
-        };
-        let r = combo(&app);
-        click(&mut app, &mut c, r);
-        let items = &app.state.playlist.popup.as_ref().expect("its menu").items;
-        let rows: Vec<(String, bool)> = items.iter().map(|it| (it.label.to_string(), it.head)).collect();
-        let mut want: Vec<(String, bool)> = RESAMPLING_QUALITY.choices.iter().map(|ch| (ch.to_string(), false)).collect();
-        want.insert(5, ("High quality / slowest".into(), true));
-        want.insert(2, ("Average quality".into(), true));
-        want.insert(0, ("Low quality / fastest".into(), true));
-        assert_eq!(rows, want);
-        assert_eq!(items[5].mark, crate::playlist::Mark::Radio(true), "24-point sinc marked");
-        let item = hit_rect(&app, &Action::PlPopup(11));
-        click(&mut app, &mut c, item);
-        assert_eq!((choice(&RESAMPLING_QUALITY), app.state.message.as_deref()), ("512-point sinc", Some("Resampling quality: 512-point sinc")));
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(ALIGN_TICK_LENGTHS.label))));
+        let greyed = app.hits.iter().rev().find(|h| h.action == Action::Placeholder(ALIGN_TICK_LENGTHS.label)).map(|h| h.rect).expect("greyed out");
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(ALIGN_TICK_LENGTHS.label) && h.hint == "Align tick lengths: not available yet"));
+        click(&mut app, &mut c, greyed);
+        assert!(!check(&ALIGN_TICK_LENGTHS), "a click changes nothing");
+        assert_eq!(app.state.message.as_deref(), Some("Align tick lengths: not available yet"));
+        assert!(!app.hits.iter().any(|h| matches!(&h.action, Action::Settings(SAct::Combo(l, ..)) if *l == RESAMPLING_QUALITY.label)));
+        let greyed = app.hits.iter().rev().find(|h| h.action == Action::Placeholder(RESAMPLING_QUALITY.label)).map(|h| h.rect).expect("greyed out");
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(RESAMPLING_QUALITY.label) && h.hint == "Resampling quality: not available yet"));
+        click(&mut app, &mut c, greyed);
+        assert_eq!(choice(&RESAMPLING_QUALITY), "24-point sinc", "a click picks nothing");
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.message.as_deref(), Some("Resampling quality: not available yet"));
         for k in [&AUTO_CLOSE, &SMART_DISABLE, &ALIGN_TICK_LENGTHS] {
             set_check(k, k.default);
         }
@@ -734,31 +747,70 @@ mod tests {
         v
     }
 
-    /// "Swap mouse buttons for drawing" (General ▸ Input; spec: ui/settings-choices.md "Input: Optimize for"): off by default,
-    /// ticked and unticked on the page, kept for the next start; nothing reads it yet (pens arrive as the mouse).
+    /// The remaining stored-only checks (Disable computer keyboard priority, Silent startup, Move undone recordings
+    /// to the trash) are greyed out with a hint on their General groups and a click changes nothing.
+    #[test]
+    fn stored_only_checks_are_greyed_out() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.open_settings(settings::GENERAL);
+        app.state.settings.folded.extend(["Display", "Language", "Input"]);
+        app.paint(&mut c, None);
+        for k in [&UNDONE_RECORDINGS_TO_BIN] {
+            let was = check(k);
+            assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(k.label) && h.hint == format!("{}: not available yet", k.label)), "{} greyed", k.label);
+            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(k.label))));
+            let r = hit_rect(&app, &Action::Placeholder(k.label));
+            click(&mut app, &mut c, r);
+            assert_eq!(check(k), was, "{} unchanged", k.label);
+            assert_eq!(app.state.message.as_deref(), Some(format!("{}: not available yet", k.label).as_str()));
+        }
+        app.state.settings.folded.extend(["Undo history", "Hints and warnings", "System", "Updates"]);
+        app.paint(&mut c, None);
+        for k in [&TYPING_PRIORITY_OFF, &SILENT_STARTUP] {
+            let was = check(k);
+            assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(k.label) && h.hint == format!("{}: not available yet", k.label)), "{} greyed", k.label);
+            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(k.label))));
+            let r = hit_rect(&app, &Action::Placeholder(k.label));
+            click(&mut app, &mut c, r);
+            assert_eq!(check(k), was, "{} unchanged", k.label);
+            assert_eq!(app.state.message.as_deref(), Some(format!("{}: not available yet", k.label).as_str()));
+        }
+        for k in [&UNDONE_RECORDINGS_TO_BIN, &TYPING_PRIORITY_OFF, &SILENT_STARTUP] {
+            assert!(crate::prefs::inert_check(k.label), "{} listed as inert", k.label);
+            set_check(k, k.default);
+        }
+    }
+
+    /// "Swap mouse buttons for drawing" (General ▸ Input; spec: ui/settings-choices.md "Input: Optimize for"): off by
+    /// default and kept for the next start, but greyed out on the page while nothing reads it (pens arrive as the
+    /// mouse): a click changes nothing and says so.
     #[test]
     fn invert_pencil_buttons_is_stored_and_shown() {
         assert!(!check(&INVERT_PENCIL_BUTTONS));
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
-        let key = Action::Settings(SAct::Check(INVERT_PENCIL_BUTTONS.label));
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language"]);
         app.paint(&mut c, None);
-        let r = hit_rect(&app, &key);
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(INVERT_PENCIL_BUTTONS.label))));
+        assert!(app.hits.iter().any(|h| h.action == Action::Placeholder(INVERT_PENCIL_BUTTONS.label) && h.hint == "Swap mouse buttons for drawing: not available yet"));
+        let r = hit_rect(&app, &Action::Placeholder(INVERT_PENCIL_BUTTONS.label));
         click(&mut app, &mut c, r);
-        assert!(check(&INVERT_PENCIL_BUTTONS));
-        assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: on"));
-        // Kept: a new start shows it ticked; a click unticks it.
+        assert!(!check(&INVERT_PENCIL_BUTTONS), "a greyed click does not toggle it");
+        assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: not available yet"));
+        // Kept across a new start and shown there; still greyed.
+        set_check(&INVERT_PENCIL_BUTTONS, true);
         let mut app = App::new(None);
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.extend(["Display", "Language"]);
         app.paint(&mut c, None);
         assert!(check(&INVERT_PENCIL_BUTTONS));
-        let r = hit_rect(&app, &key);
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(INVERT_PENCIL_BUTTONS.label))));
+        let r = hit_rect(&app, &Action::Placeholder(INVERT_PENCIL_BUTTONS.label));
         click(&mut app, &mut c, r);
-        assert!(!check(&INVERT_PENCIL_BUTTONS));
-        assert_eq!(app.state.message.as_deref(), Some("Swap mouse buttons for drawing: off"));
+        assert!(check(&INVERT_PENCIL_BUTTONS), "still stored and unchanged by the greyed click");
+        set_check(&INVERT_PENCIL_BUTTONS, false);
     }
 
     /// Settings ▸ Recording (spec: ui/settings.md "Recording"): every control works, and each is the setting the Record
