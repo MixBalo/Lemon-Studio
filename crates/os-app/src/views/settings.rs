@@ -330,7 +330,7 @@ const NO_SCRIPTS: &str = "Lemon Studio has no MIDI scripts";
 
 /// `LIVE`, and the checks declared in `crate::prefs`.
 fn live(key: &str) -> bool {
-    LIVE.contains(&key) || crate::prefs::find_check(key).is_some()
+    !crate::prefs::inert_check(key) && (LIVE.contains(&key) || crate::prefs::find_check(key).is_some())
 }
 
 /// The combos that work (they open a menu of choices, `App::audio_menu`).
@@ -1513,7 +1513,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
             grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
         }
-        Row::Combo(v, w, label) if live_combo(label) || crate::prefs::find_combo(label).is_some() => {
+        Row::Combo(v, w, label) if !crate::prefs::inert_combo(label) && (live_combo(label) || crate::prefs::find_combo(label).is_some()) => {
             // A combo declared in `crate::prefs` shows its choice.
             let v = match crate::prefs::find_combo(label) {
                 Some(c) => crate::prefs::choice(c),
@@ -1527,11 +1527,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 ui.c.text(f, b.right() + 8.0, ty, if hov { t.glyph } else { t.text }, label);
             }
         }
-        // Other combos and value boxes do not work yet. A combo keeps showing its value, greyed out.
+        // Other combos and value boxes do not work yet. A combo keeps showing its value (a declared one its stored
+        // choice), greyed out.
         Row::Combo(v, w, label) => {
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
             ui.off(b, name_of(label, group));
-            kit::combo(ui.c, t, b, v, f, kit::State::NORMAL);
+            let shown: &str = match crate::prefs::find_combo(label) {
+                Some(c) => crate::prefs::choice(c),
+                None => v,
+            };
+            kit::combo(ui.c, t, b, shown, f, kit::State::NORMAL);
             let lw = ui.c.text(f, b.right() + 8.0, ty, t.text, label);
             grey(ui, Rect::new(b.x, b.y, b.w + 8.0 + lw, b.h));
         }
