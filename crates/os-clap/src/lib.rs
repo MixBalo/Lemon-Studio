@@ -585,6 +585,7 @@ enum Seq {
     Expr(usize),
     Midi(usize),
     Levels,
+    Points,
 }
 
 /// One queued note event.
@@ -723,6 +724,13 @@ pub struct Plugin {
     levels_due: Option<[u8; os_hostlink::levels::LEN]>,
     levels_msg: [u8; os_hostlink::levels::LEN],
     levels_ev: Option<clap_event_midi_sysex>,
+    /// The export's resampling window goes to the plugin (`use_export_points`): the window it was last sent, and the
+    /// message for the next block when it changed, with the event that carries it.
+    export_points: bool,
+    points_sent: Option<u32>,
+    points_due: Option<[u8; os_hostlink::points::LEN]>,
+    points_msg: [u8; os_hostlink::points::LEN],
+    points_ev: Option<clap_event_midi_sysex>,
     /// The voices the engine named (`Instrument::voice_start`): its name, the note id they were sent with, the key.
     named: Vec<(u32, i32, u8)>,
     next_note_id: i32,
@@ -1036,6 +1044,11 @@ impl Plugin {
                 levels_due: None,
                 levels_msg: [0; os_hostlink::levels::LEN],
                 levels_ev: None,
+                export_points: false,
+                points_sent: None,
+                points_due: None,
+                points_msg: [0; os_hostlink::points::LEN],
+                points_ev: None,
                 named: Vec::new(),
                 next_note_id: 0,
                 key_ch: [0; 128],
@@ -1209,8 +1222,9 @@ impl Plugin {
         self.ledger.clear();
         self.level_voices.clear();
         self.mod_resend.clear();
-        // Activated again, the plugin gets the levels again.
+        // Activated again, the plugin gets the levels and the window again.
         self.levels_sent = None;
+        self.points_sent = None;
     }
 
     /// Lets the plugin apply the parameter edits its editor queued (and drops the events it reports back: the
@@ -1439,6 +1453,26 @@ impl Plugin {
         true
     }
 
+    /// The instance takes the export's resampling window (`set_export_points`) as the SysEx message of
+    /// `os_hostlink::points`, at the start of the block it applies from: for Lemon Sampler, whose resampler then uses
+    /// the Export form's Resampling choice as the engine's own voices do (spec: plugins/host-link.md "Export
+    /// resampling").
+    pub fn use_export_points(&mut self) -> bool {
+        self.export_points = true;
+        true
+    }
+
+    /// The export's resampling window in points (0: live playback's own), queued as the SysEx message of
+    /// `os_hostlink::points` for the start of the next block when it changes (UI thread). The engine's own voices take
+    /// the same choice (`Engine::set_interpolation`).
+    pub fn set_export_points(&mut self, points: u32) {
+        if !self.export_points || self.points_sent == Some(points) {
+            return;
+        }
+        self.points_sent = Some(points);
+        self.points_due = Some(os_hostlink::points::encode(points));
+    }
+
     /// UI-thread housekeeping: callbacks the plugin asked for, restarts, rate changes, a closed editor window.
     pub fn idle(&mut self) {
         unsafe {
@@ -1651,7 +1685,7 @@ impl Plugin {
             && !self.editor
             && !self.host_data.process.load(Ordering::Acquire)
             && self.queue.is_empty() && self.param_queue.is_empty() && self.auto.is_empty() && self.mod_resend.is_empty()
-            && self.midi_queue.is_empty() && self.levels_due.is_none()
+            && self.midi_queue.is_empty() && self.levels_due.is_none() && self.points_due.is_none()
     }
 
     /// `process_chunk` with an audio input (effects): `input` holds the frames to process, `left` / `right` receive
@@ -1666,9 +1700,10 @@ impl Plugin {
         self.midis.clear();
         // Event order; a note's modulation follows its note on at the same time.
         self.seq.clear();
-        // The channel's levels first: they apply from the block's first frame, to the notes that start there too.
-        // `levels_msg` holds the message's bytes while the call is made.
+        // The channel's levels and the export's window first: they apply from the block's first frame, to the notes
+        // that start there too. `levels_msg` and `points_msg` hold the messages' bytes while the call is made.
         self.levels_ev = None;
+        self.points_ev = None;
         if let Some(m) = self.levels_due.take() {
             self.levels_msg = m;
             self.levels_ev = Some(clap_event_midi_sysex {
@@ -1684,6 +1719,22 @@ impl Plugin {
                 size: m.len() as u32,
             });
             self.seq.push(Seq::Levels);
+        }
+        if let Some(m) = self.points_due.take() {
+            self.points_msg = m;
+            self.points_ev = Some(clap_event_midi_sysex {
+                header: clap_event_header {
+                    size: std::mem::size_of::<clap_event_midi_sysex>() as u32,
+                    time: 0,
+                    space_id: CLAP_CORE_EVENT_SPACE_ID,
+                    type_: CLAP_EVENT_MIDI_SYSEX,
+                    flags: 0,
+                },
+                port_index: 0,
+                buffer: self.points_msg.as_ptr(),
+                size: m.len() as u32,
+            });
+            self.seq.push(Seq::Points);
         }
         // Controller messages go before the block's notes (their frames are where the controller moved).
         let mut midi_w = 0;
@@ -1872,7 +1923,7 @@ impl Plugin {
                 Seq::Note(i) => notes[i].header.time,
                 Seq::Expr(x) => exprs[x].header.time,
                 Seq::Midi(m) => midis[m].header.time,
-                Seq::Levels => 0,
+                Seq::Levels | Seq::Points => 0,
             };
             seq.sort_by_key(time);
         }
@@ -1885,6 +1936,7 @@ impl Plugin {
                 Seq::Expr(x) => &self.exprs[x].header as *const clap_event_header,
                 Seq::Midi(m) => &self.midis[m].header as *const clap_event_header,
                 Seq::Levels => self.levels_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header),
+                Seq::Points => self.points_ev.as_ref().map_or(std::ptr::null(), |e| &e.header as *const clap_event_header),
             };
             let t = unsafe { (*h).time };
             while pi < self.pvals.len() && self.pvals[pi].header.time <= t {
@@ -2092,6 +2144,14 @@ impl os_host::Plugin for Plugin {
 
     fn use_channel_levels(&mut self) -> bool {
         Plugin::use_channel_levels(self)
+    }
+
+    fn use_export_points(&mut self) -> bool {
+        Plugin::use_export_points(self)
+    }
+
+    fn set_export_points(&mut self, points: u32) {
+        Plugin::set_export_points(self, points)
     }
 
     fn use_param_aliases(&mut self, aliases: &'static [(u32, u32)]) {
@@ -3741,6 +3801,46 @@ mod tests {
         assert!(p.activate(48000));
         assert!(p.channel_levels(ChannelLevels { volume: 0.5, pan: -1.0, ..ChannelLevels::default() }));
         assert!(p.levels_due.is_some());
+        let _ = std::fs::remove_file(&wav);
+    }
+
+    /// The export's resampling window (`use_export_points`): Lemon Sampler is sent the window as the host-link message
+    /// at the block's start, ahead of its notes, only when it changes, and again after it is activated; 0 returns it to
+    /// live playback's width. An instance that did not take the switch is sent nothing.
+    #[test]
+    fn lemon_sampler_takes_the_export_window() {
+        let wav = dc_wav("points");
+        let mut p = sampler_of(&wav);
+        assert!(!p.export_points, "not until the host asks");
+        p.set_export_points(64);
+        assert!(p.points_due.is_none(), "an instance that did not take the switch is sent nothing");
+        assert!(p.use_export_points());
+        p.set_export_points(64);
+        p.note_on(0, 60, 0.8);
+        let (mut l, mut r) = (vec![0.0f32; 512], vec![0.0f32; 512]);
+        p.process(48000, &mut l, &mut r);
+        let ev = p.points_ev.as_ref().expect("sent");
+        assert_eq!((ev.header.time, ev.header.type_), (0, CLAP_EVENT_MIDI_SYSEX));
+        assert_eq!(os_hostlink::points::decode(&p.points_msg), Some(64));
+        assert_eq!(p.order.len(), 2, "the window, then the note on");
+        assert_eq!(p.order[0] as *const clap_event_header, ev as *const clap_event_midi_sysex as *const clap_event_header);
+        // Not again while it stays; again when it changes, and after the plugin is activated anew.
+        let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        p.process(48000, &mut l, &mut r);
+        assert!(p.points_ev.is_none());
+        p.set_export_points(64);
+        p.process(48000, &mut l, &mut r);
+        assert!(p.points_ev.is_none(), "the same window is not sent twice");
+        p.set_export_points(2);
+        p.process(48000, &mut l, &mut r);
+        assert_eq!(os_hostlink::points::decode(&p.points_msg), Some(2));
+        p.set_export_points(0);
+        p.process(48000, &mut l, &mut r);
+        assert_eq!(os_hostlink::points::decode(&p.points_msg), Some(0), "0 is live playback's own width");
+        p.deactivate();
+        assert!(p.activate(48000));
+        p.set_export_points(0);
+        assert!(p.points_due.is_some(), "activated again, it is told the window again");
         let _ = std::fs::remove_file(&wav);
     }
 

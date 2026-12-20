@@ -298,6 +298,12 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn use_channel_levels(&mut self) -> bool {
         self.run(false, |p| p.use_channel_levels())
     }
+    fn use_export_points(&mut self) -> bool {
+        self.run(false, |p| p.use_export_points())
+    }
+    fn set_export_points(&mut self, points: u32) {
+        self.run((), |p| p.set_export_points(points))
+    }
     fn use_wrapper_levels(&mut self) -> bool {
         self.wrapped = true;
         true

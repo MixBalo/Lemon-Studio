@@ -18,7 +18,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use os_dsp::articulator::{Record, Shared, Timing, Voice as Articulators};
-use os_dsp::resample::{self, Quality};
+use os_dsp::resample::{self, Quality, Width};
 use os_dsp::stretch::Stream;
 use os_engine::instrument::VOICE_GAIN_FRAMES;
 use os_engine::{laws, Sample};
@@ -600,6 +600,8 @@ pub struct Engine {
     pub file_frames: f64,
     /// How the resampler gets its weights: tables for live playback, the formula for an offline render.
     pub quality: Quality,
+    /// How wide the resampler's window is: the ratio's own, or the export's (`set_export_points`).
+    pub width: Width,
     rate: f32,
     voices: Vec<Voice>,
     /// The song's timing; the records' times in ticks, and the records, PPQ and tempo they were worked out for.
@@ -645,6 +647,7 @@ impl Engine {
             looped: None,
             file_frames: 0.0,
             quality: Quality::Table,
+            width: Width::Ratio,
             rate,
             voices: Vec::with_capacity(voices),
             time: Time::default(),
@@ -681,6 +684,13 @@ impl Engine {
     /// then at its note's volume on both sides, and the host's split makes it the split of the sum of the pans.
     pub fn set_levels(&mut self, volume: f32, pan: f32) {
         self.levels = (volume, pan);
+    }
+
+    /// The export's resampling window in points, as the Export form's Resampling choice gives it (`os_hostlink::points`);
+    /// 0 returns the resampler to the ratio's own width. The engine's own voices take the same choice
+    /// (`Engine::set_interpolation`), so an export's Lemon Sampler channels resample as they do.
+    pub fn set_export_points(&mut self, points: u32) {
+        self.width = if points == 0 { Width::Ratio } else { Width::Points(points) };
     }
 
     /// Drops every voice. Not reported: a host resetting the instrument forgets its voices itself.
@@ -1100,6 +1110,7 @@ impl Engine {
                     lp: self.loop_frames(b, s.frames()),
                     dc: declick(b.declick),
                     quality: self.quality,
+                    width: self.width,
                     wait: self.wait,
                     levels: self.levels,
                 };
@@ -1173,6 +1184,7 @@ struct Cx {
     lp: (f64, Option<f64>),
     dc: Declick,
     quality: Quality,
+    width: Width,
     wait: bool,
     /// The channel's volume and pan.
     levels: (f32, f32),
@@ -1251,7 +1263,7 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     let ramp = |k: usize| Ramp::new(gain[k], glide_step(gain[k], plain[k] * corr, cx.nominal, cx.limit), len);
     // Near an edge of the sample or of its loop the positions are summed sample by sample.
     let (ls, le) = voice_lp(v, cx);
-    let n = resample::half_width(ratio) as f64;
+    let n = cx.width.frames(ratio) as f64;
     let first = if v.looped { ls } else { 0.0 };
     let end = le.unwrap_or_else(|| v.end.unwrap_or(src.frames() as f64));
     let near = v.pos.round_ties_even() < first + n + 2.0 || v.pos + ratio * f64::from(len) >= end - n - 3.0;
@@ -1322,7 +1334,7 @@ fn render_voice(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx
             (Some(x), Src::Ram(s)) if stretching => {
                 let (a, b) = x.frame(s, ratio, cx.speed, voice_lp(v, cx));
                 if v.xf > 0 {
-                    let (pa, pb) = resample::read(&s.left, &s.right, pos, cx.speed, cx.quality);
+                    let (pa, pb) = resample::read(&s.left, &s.right, pos, cx.speed, cx.quality, cx.width);
                     let u = v.xf as f32 / SWITCH as f32;
                     v.xf -= 1;
                     (a + (pa - a) * u, b + (pb - b) * u)
@@ -1336,10 +1348,10 @@ fn render_voice(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx
                 let i = pos.round_ties_even() as usize;
                 (s.left[i], s.right[i])
             }
-            (_, Src::Ram(s)) => resample::read(&s.left[..kept], &s.right[..kept], pos, ratio, cx.quality),
+            (_, Src::Ram(s)) => resample::read(&s.left[..kept], &s.right[..kept], pos, ratio, cx.quality, cx.width),
             // From disk: the same frames read the same way. While its frames are late (live playback) the voice is
             // silent and keeps time (the frames are skipped); it fades back in once they are there.
-            (_, Src::Disk(d)) => match d.read(&mut v.feed, pos, ratio, cx.quality, cx.wait) {
+            (_, Src::Disk(d)) => match d.read(&mut v.feed, pos, ratio, cx.quality, cx.width, cx.wait) {
                 Some((a, b)) if v.gap > 0 => {
                     let g = 1.0 - v.gap as f32 / GAP as f32;
                     v.gap -= 1;

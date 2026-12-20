@@ -273,6 +273,19 @@ pub trait Plugin: Instrument + HostedEffect + Send {
         false
     }
 
+    /// The instance takes the export's resampling window (`set_export_points`; UI thread). For Lemon Sampler only,
+    /// whose resampler then uses the Export form's Resampling choice (spec: plugins/host-link.md "Export resampling").
+    fn use_export_points(&mut self) -> bool {
+        false
+    }
+
+    /// Sends the export's resampling window, in points, to the instance as the SysEx message of `os_hostlink::points`
+    /// at the start of the next block, when it changes; 0 returns it to live playback's own width (UI thread). Only an
+    /// instance that took `use_export_points` is sent it.
+    fn set_export_points(&mut self, points: u32) {
+        let _ = points;
+    }
+
     /// Marks the instance as a third-party plugin, which gets the channel's levels as FL's plugin wrapper gives them
     /// (`Instrument::wrapper_levels`; UI thread). False when the instance is not guarded.
     fn use_wrapper_levels(&mut self) -> bool {

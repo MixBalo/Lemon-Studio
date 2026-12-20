@@ -1980,6 +1980,8 @@ impl App {
         let mode = if song { PlayMode::Song } else { PlayMode::Pattern(self.state.pattern()) };
         self.export_reveal = job.options.reveal;
         self.state.session.plugins.set_offline(job.options.hq);
+        // The Export form's Resampling choice reaches Lemon Sampler's voices too, not only the engine's own.
+        self.state.session.plugins.set_export_points(job.options.points);
         // Lemon Sampler voices playing from disk wait for their frames in every export, high quality or not.
         lemon_sampler::stream::export_started();
         self.state.session.transport.export(&p, mode, rate, job);
@@ -16060,6 +16062,75 @@ mod tests {
         let end = at(second.position + second.length);
         let (worst, f) = (0..end).map(|f| ((left[f] - level).abs(), f)).fold((0.0f32, 0), |m, x| if x.0 > m.0 { x } else { m });
         assert!(worst < 1e-3 * level, "flat: off by {worst} at frame {f} of {end} (level {level})");
+    }
+
+    /// The Export form's Resampling choice reaches the Lemon Sampler channels' voices, not only the engine's own: the
+    /// same song exported at 2 points (linear) and at 64 differs in the sampler's sound, and each export is the render
+    /// the sampler makes at that window (spec: plugins/host-link.md "Export resampling").
+    #[test]
+    fn the_export_resampling_choice_reaches_lemon_sampler() {
+        use std::time::Duration;
+        // 44100 Hz's 12 kHz tone, played at 48000: a read between frames, so the window's width is heard.
+        let wav = std::env::temp_dir().join(format!("os-app-export-points-{}.wav", std::process::id()));
+        let src: Vec<f32> = (0..44100)
+            .flat_map(|i| {
+                let v = (std::f32::consts::TAU * 12000.0 * i as f32 / 44100.0).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &src).unwrap();
+        let export = |points: u32| -> Vec<f32> {
+            let mut a = App::new(None);
+            a.state.session.plugins = crate::plugins::Plugins::default();
+            a.state.session.plugins.available = crate::plugins::builtin();
+            a.state.session.plugins.set_rate(48000);
+            crate::playlist::add_audio_clip(&mut a.state, &wav.to_string_lossy(), 0, 0).expect("audio clip added");
+            let row = a.state.session.project.channels.len() - 1;
+            a.plugin_tick();
+            assert!(a.state.session.hosted_rows.contains(&row), "Lemon Sampler hosts the audio clip channel");
+            a.state.session.transport.set_instruments(a.state.session.plugins.instruments());
+            let p = crate::rack::play_project(&a.state);
+            let out = std::env::temp_dir().join(format!("os-app-export-points-{}-{points}.wav", std::process::id()));
+            let mut job = crate::export::Job::wav(&out);
+            job.options.points = points;
+            job.options.hq = true;
+            // As FILE > Export audio starts it.
+            a.start_export_of(job, p, true);
+            let t0 = std::time::Instant::now();
+            loop {
+                a.export_tick();
+                if a.state.session.export.is_none() {
+                    break;
+                }
+                assert!(t0.elapsed() < Duration::from_secs(120), "export did not finish");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let bytes = std::fs::read(&out).expect("file written");
+            let _ = std::fs::remove_file(&out);
+            bytes[44..].chunks_exact(8).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+        };
+        let (linear, wide) = (export(2), export(64));
+        let _ = std::fs::remove_file(&wav);
+        assert!(linear.len() > 48000 && linear.len() == wide.len(), "{} {}", linear.len(), wide.len());
+        // The tone sounds in both.
+        let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        let (a, b) = (rms(&linear[4800..43200]), rms(&wide[4800..43200]));
+        assert!(a > 0.2 && b > 0.2, "{a} {b}");
+        // 2 points is linear, 64 is not: the same tone comes out differently (its alias at 12 kHz is far from small).
+        let diff = (linear[4800..43200].iter().zip(&wide[4800..43200]).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max));
+        assert!(diff > 0.02, "the window reaches the sampler's voices: off by {diff}");
+        // The wide window is the tone; the linear one is not.
+        let error = |x: &[f32]| {
+            (4800..43200)
+                .map(|k| {
+                    let t = k as f64 * (44100.0 / 48000.0);
+                    let want = (std::f64::consts::TAU * 12000.0 * t / 44100.0).sin() as f32 * 0.5;
+                    (x[k] - want).abs()
+                })
+                .fold(0.0f32, f32::max)
+        };
+        assert!(error(&wide) < 0.02, "64 points keeps the tone ({})", error(&wide));
+        assert!(error(&linear) > 0.1, "2 points aliases it ({})", error(&linear));
     }
 
     /// ADD ▸ Lemon Sampler with "Open new plugin windows floating" on: the new channel's instance opens detached; channels added
