@@ -9274,8 +9274,13 @@ impl App {
                 s.piano.pitch_center = piano::clamp_pitch_center(s.piano.pitch_center + dir * piano::PITCH_STEP);
             }
             Action::PianoLanePick(i) => {
-                s.piano.lane = piano::Lane::ALL[i.min(piano::Lane::ALL.len() - 1)];
-                s.lane_menu = false;
+                let lane = piano::Lane::ALL[i.min(piano::Lane::ALL.len() - 1)];
+                if lane == piano::Lane::Release {
+                    s.message = Some(off_text(lane.menu_name()));
+                } else {
+                    s.piano.lane = lane;
+                    s.lane_menu = false;
+                }
             }
             Action::Settings(_) => {}
             // The rack's own edge mask (right, bottom) as a window's.
@@ -9632,7 +9637,14 @@ impl App {
                 self.rack_graph_at(mouse);
                 self.drag = Some(Drag::RackGraph);
             }
-            Action::RackGraphTab(i) => self.state.rack.graph_tab = rk::Tab::ALL[i.min(rk::Tab::ALL.len() - 1)],
+            Action::RackGraphTab(i) => {
+                let tab = rk::Tab::ALL[i.min(rk::Tab::ALL.len() - 1)];
+                if tab == rk::Tab::Rel {
+                    self.state.message = Some(off_text(tab.label()));
+                } else {
+                    self.state.rack.graph_tab = tab;
+                }
+            }
             Action::RackFill(h) => rk::fill_hit(&mut self.state, h),
             _ => return false,
         }
@@ -13472,6 +13484,78 @@ mod tests {
         }
         // Bars without rows (channel rack, picker) only scroll.
         assert_eq!(app.rows_get(Scroll::RackY), None);
+    }
+
+    /// The piano roll's Release lane is not played by the engine yet, so its menu entry is greyed out with a hint and
+    /// chooses nothing; the other lanes still choose as before.
+    #[test]
+    fn event_panel_release_lane_is_greyed_out() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.z = vec![Win::PianoRoll];
+        app.state.selected_channel = 0;
+        frame(&mut app, &mut c, None);
+        let menu = hit_rect(&app, &Action::PianoLaneMenu);
+        app.mouse_move(menu.cx(), menu.cy());
+        app.mouse_down();
+        app.mouse_up();
+        frame(&mut app, &mut c, None);
+        assert!(app.state.lane_menu);
+        let release = app
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == Action::PianoLanePick(2))
+            .expect("the Release entry");
+        assert_eq!(release.hint, "Note release: not available yet");
+        let (x, y) = (release.rect.cx(), release.rect.cy());
+        app.mouse_move(x, y);
+        frame(&mut app, &mut c, None);
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.piano.lane, piano::Lane::Velocity, "the Release lane is not chosen");
+        assert_eq!(app.state.message.as_deref(), Some("Note release: not available yet"));
+        assert!(app.state.lane_menu, "the menu stays open for the other lanes");
+        // A working lane still picks and closes the menu.
+        frame(&mut app, &mut c, None);
+        let repeat = app.hits.iter().rev().find(|h| h.action == Action::PianoLanePick(6)).expect("Repeat entry").rect;
+        app.mouse_move(repeat.cx(), repeat.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.piano.lane, piano::Lane::Repeat);
+        assert!(!app.state.lane_menu);
+    }
+
+    /// The graph editor's Rel tab is not played by the engine yet, so it is greyed out with a hint and picks nothing;
+    /// Vel and the other tabs still pick.
+    #[test]
+    fn graph_editor_release_tab_is_greyed_out() {
+        let mut app = App::new(None);
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        app.state.raise(Win::ChannelRack);
+        app.state.rack.graph_open = true;
+        app.state.selected_channel = 0;
+        frame(&mut app, &mut c, None);
+        let rel = app.hits.iter().rev().find(|h| h.action == Action::Placeholder("Rel")).expect("the Rel tab");
+        assert_eq!(rel.hint, "Rel: not available yet");
+        let r = rel.rect;
+        app.mouse_move(r.cx(), r.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.rack.graph_tab, crate::rack::Tab::Vel);
+        assert_eq!(app.state.message.as_deref(), Some("Rel: not available yet"));
+        app.act(Action::RackGraphTab(2));
+        assert_eq!(app.state.rack.graph_tab, crate::rack::Tab::Vel, "the command is guarded too");
+        let vel = app.hits.iter().rev().find(|h| h.action == Action::RackGraphTab(1)).expect("the Vel tab").rect;
+        app.mouse_move(vel.cx(), vel.cy());
+        app.mouse_down();
+        app.mouse_up();
+        frame(&mut app, &mut c, None);
+        let note = hit_rect(&app, &Action::RackGraphTab(0));
+        app.mouse_move(note.cx(), note.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.rack.graph_tab, crate::rack::Tab::Note);
     }
 
     /// A drag in the channel rack's graph editor is one undo step, "Graph editor change velocity" on the velocity tab;

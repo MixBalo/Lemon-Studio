@@ -904,9 +904,13 @@ fn lane_menu(ui: &mut Ui, s: &State, l: &Layout, k: f32) {
         } else {
             Rect::new(body.x + w0 + 2.0, body.y + HEAD + (i - Lane::NOTE_LANES) as f32 * ROW, w1, ROW)
         };
-        if ui.hit(rr, Action::PianoLanePick(i), lane.menu_name()) || *lane == s.piano.lane {
+        let disabled = *lane == Lane::Release;
+        if disabled {
+            ui.hit(rr, Action::PianoLanePick(i), crate::app::off_text(lane.menu_name()));
+        } else if ui.hit(rr, Action::PianoLanePick(i), lane.menu_name()) || *lane == s.piano.lane {
             ui.c.fill_rect(rr, t.menu_pop_hi);
         }
-        ui.c.text(font, rr.x + 20.0, rr.y + 2.0, t.menu_pop_text, lane.menu_name());
+        let color = if disabled { t.menu_pop_dim } else { t.menu_pop_text };
+        ui.c.text(font, rr.x + 20.0, rr.y + 2.0, color, lane.menu_name());
     }
 }
