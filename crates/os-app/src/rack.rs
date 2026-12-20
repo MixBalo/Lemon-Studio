@@ -1950,7 +1950,7 @@ pub fn loop_menu(s: &State, x: f32, y: f32) -> Popup {
     let items = vec![
         PItem::head("Loop type"),
         it("Loop step channels", RCmd::LoopType(0)).mark(Mark::Radio(t == 0)),
-        it("Loop all channels", RCmd::LoopType(1)).mark(Mark::Radio(t == 1)),
+        PItem::not_yet("Loop all channels").mark(Mark::Radio(t == 1)),
         it("Advanced looping", RCmd::LoopType(2)).mark(Mark::Radio(t == 2)),
         PItem::head("Burn to pattern"),
         burn("Burn selected channels", false),
@@ -2215,6 +2215,9 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             None
         }
         RCmd::LoopType(t) => {
+            if t == 1 {
+                return Some(crate::app::off_text("Loop all channels"));
+            }
             let c = loop_type_change(&mut s.session, t);
             set_loops(s, crate::history::LOOP_MODE, None, c);
             None
@@ -2852,6 +2855,28 @@ mod tests {
         assert!(crate::history_ui::undo(&mut a.state).is_some(), "the project step undone");
         assert_eq!(a.state.session.project.main_volume, a.state.session.saved.0.main_volume);
         assert_eq!(locked_rows(&a.state.session.project), [0, 1].into(), "the locks stay");
+    }
+
+    /// Loop all channels is not played by the engine yet, so its menu entry is greyed out with a hint and chooses
+    /// nothing; Loop step channels and Advanced looping still choose. Files holding the type keep reading it.
+    #[test]
+    fn loop_all_channels_is_greyed_out() {
+        let mut app = crate::app::App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        app.state.set_pattern(1);
+        let entry = |app: &App, label: &str| loop_menu(&app.state, 0.0, 0.0).items.into_iter().find(|i| i.label == label).unwrap();
+        let all = entry(&app, "Loop all channels");
+        assert!(!all.enabled);
+        assert_eq!(all.cmd, Cmd::NotYet("Loop all channels"));
+        assert_eq!(all.mark, Mark::Radio(false));
+        assert_eq!(run(&mut app, RCmd::LoopType(1)), Some("Loop all channels: not available yet".into()));
+        assert_eq!((loop_type(&app.state.session), loop_mode(&app.state.session)), (0, false), "nothing chosen or switched on");
+        assert_eq!(entry(&app, "Loop step channels").enabled, true);
+        assert_eq!(entry(&app, "Advanced looping").enabled, true);
+        run(&mut app, RCmd::LoopType(2));
+        assert_eq!((loop_type(&app.state.session), loop_mode(&app.state.session)), (2, true), "Advanced looping works");
+        assert_eq!(run(&mut app, RCmd::LoopType(1)), Some("Loop all channels: not available yet".into()));
+        assert_eq!(loop_type(&app.state.session), 2, "still Advanced looping");
     }
 
     /// Loop mode on with every channel looping under Loop all channels (Bar entries, the type 2) is still on after a save.

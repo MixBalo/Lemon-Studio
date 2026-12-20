@@ -13637,6 +13637,27 @@ mod tests {
         assert_eq!(app.state.rack.graph_tab, crate::rack::Tab::Note);
     }
 
+    /// The loop menu's Loop all channels entry is greyed out with a hint and chooses nothing.
+    #[test]
+    fn loop_all_channels_menu_entry_is_greyed_out() {
+        let mut app = App::new(None);
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.set_pattern(1);
+        app.state.playlist.popup = Some(crate::rack::loop_menu(&app.state, 100.0, 100.0));
+        frame(&mut app, &mut c, None);
+        let all = app.hits.iter().rev().find(|h| h.action == Action::PlPopup(2)).expect("the Loop all channels row");
+        assert_eq!(all.hint, "Loop all channels: not available yet");
+        let r = all.rect;
+        app.mouse_move(r.cx(), r.cy());
+        frame(&mut app, &mut c, None);
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!((crate::edit::rack::loop_type(&app.state.session), crate::edit::rack::loop_mode(&app.state.session)), (0, false));
+        assert_eq!(app.state.message.as_deref(), Some("Loop all channels: not available yet"));
+        assert!(app.state.playlist.popup.is_some(), "the menu stays open");
+    }
+
     /// A drag in the channel rack's graph editor is one undo step, "Graph editor change velocity" on the velocity tab;
     /// a press that changes nothing leaves none (spec: ui/undo-steps.md; FL parity audit 2026-11-08 found it missing).
     #[test]
