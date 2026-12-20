@@ -218,7 +218,9 @@ the alpha; the larger gaps it found are on the roadmap.
 
 ## After the alpha
 
-Left out of the alpha on 2026-11-02; each stays open here until it is done.
+Left out of the alpha on 2026-11-02; each stays open here until it is done. Designs and estimates for the larger ones
+(the Release lane, the Misc tab's arpeggiator / echo / gate / shift / tracking, export resampling into Lemon Sampler,
+audio take lanes) are in [after-the-alpha.md](after-the-alpha.md).
 
 - [ ] **The other engine pages.** The arpeggiator with the chords file, echo delay, tracking, gate time, time shift
   and the time law (`audio/channel-misc.md` in the specs), glides on all five levels for hosted instruments
