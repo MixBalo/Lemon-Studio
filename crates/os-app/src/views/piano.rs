@@ -149,17 +149,27 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     // Only a ruler time selection shades the grid, and only its columns (§10).
     let range = s.piano.range.map(|(a, b)| (g.x_of(a as f32), g.x_of(b as f32)));
 
-    // Note-colour tab (§6).
+    // Note-colour tab (§6): the colour group new notes get; a click opens its palette.
     let tab = l.tab;
     let lemon = super::lemon(ui);
+    let note_palettes = crate::note_colours::palettes(s, t);
+    let colours = Rect::new(tab.x, tab.y, (tab.w - 20.0).max(0.0), tab.h);
+    let tab_hov = ui.hit(colours, Action::PianoColourTab, "Note color: colour group for new notes");
     ui.c.fill_rect(tab, t.window_title);
-    let green = t.note_top.mix(t.note_bottom, 0.6);
+    let group = piano::new_colour(s);
+    let green = note_palettes[usize::from(group)].top.mix(note_palettes[usize::from(group)].bottom, 0.6);
     if lemon {
         // Lemon (spec: ui/lemon-design.md §6): a rounded colour tile instead of the slanted tab.
         ui.c.fill_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), green);
+        if s.piano.colour_open || tab_hov {
+            ui.c.stroke_rrect(Rect::new(tab.x + 3.0, tab.y + 3.0, tab.w - 6.0, tab.h - 6.0), lk::r_btn(t), 1.0, t.tx(0xffffff));
+        }
     } else {
         ui.c.fill_polygon(&[(tab.x, tab.bottom()), (tab.x + 31.0, tab.y), (tab.right(), tab.y), (tab.right(), tab.bottom())], green);
-        ui.c.line(tab.x + 0.5, tab.bottom() - 0.5, tab.x + 31.0, tab.y + 0.5, 1.0, t.note_top.shade(0.15));
+        ui.c.line(tab.x + 0.5, tab.bottom() - 0.5, tab.x + 31.0, tab.y + 0.5, 1.0, green.shade(0.15));
+        if s.piano.colour_open || tab_hov {
+            ui.c.stroke_rrect(colours.inset(1.0), 0.0, 1.0, t.tx(0xffffff));
+        }
     }
     let ink = green.shade(-0.3);
     // The note type toggles (spec: ui/piano-note-properties.md §5): portamento (the step curve, O) and slide (the
@@ -198,11 +208,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ],
         ink_of(slide_on, slide_hov),
     );
-    // Note colours: not available yet, greyed out.
-    let colours = Rect::new(tab.x, tab.y, (tab.w - 20.0).max(0.0), tab.h);
-    ui.off(colours, "Note color");
-    ui.veil(colours, t.window_title);
-
     overview(ui, s, &l, &g, notes, ch);
     // A time-signature marker shows its signature (spec: ui/pattern-time-signature.md §2).
     let markers: Vec<(u32, String)> =
@@ -225,7 +230,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.c.stroke_rrect(nr.inset(1.5), if lemon { 3.0 } else { 2.0 }, 1.0, ghost);
         }
     }
-    stack_edges(ui, &g, &l.grid, notes, ch);
+    stack_edges(ui, &g, &l.grid, notes, ch, &note_palettes);
     let label_font = Font::new(11);
     // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
     let group_hl = crate::note_groups::highlighted(s);
@@ -244,7 +249,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             // Muted (§9): grey body, measured from FL.
             (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
         } else {
-            (t.note_top, t.note_bottom, t.note_rim, t.note_text)
+            let p = note_palettes[usize::from(n.colour())];
+            (p.top, p.bottom, p.rim, p.text)
         };
         let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
         if lemon {
@@ -371,35 +377,69 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     if s.lane_menu {
         ui.scaled(super::popup_scale(ui.c.scale), |ui, k| lane_menu(ui, s, &l, k));
     }
+    if s.piano.colour_open {
+        colour_picker(ui, s, &l);
+    }
     resize_zones(ui, s, Win::PianoRoll, outer);
+}
+
+/// The colour tab's palette (§6): 16 colour groups in a 4 x 4 grid under the tab, numbered down the columns, the
+/// group new notes get outlined.
+fn colour_picker(ui: &mut Ui, s: &State, l: &Layout) {
+    let t = ui.t;
+    const CELL: f32 = 24.0;
+    const PAD: f32 = 2.0;
+    let panel = Rect::new(l.tab.x, l.tab.bottom() + 2.0, CELL * 4.0 + PAD * 2.0, CELL * 4.0 + PAD * 2.0);
+    if super::lemon(ui) {
+        os_ui::kit::lemon::outlined(ui.c, panel, 5.0, t.menu_pop_border, t.menu_pop);
+    } else {
+        ui.c.fill_rect(panel, t.menu_pop);
+        ui.c.stroke_rrect(panel, 0.0, 1.0, t.menu_pop_border);
+    }
+    ui.hit(panel, Action::Swallow, "Color group / MIDI channel");
+    let current = piano::new_colour(s);
+    let swatches = crate::note_colours::swatches(s);
+    for c in 0..16u8 {
+        let (col, row) = (f32::from(c / 4), f32::from(c % 4));
+        let r = Rect::new(panel.x + PAD + col * CELL, panel.y + PAD + row * CELL, CELL - 1.0, CELL - 1.0);
+        let hov = ui.hit(r, Action::PianoColour(c), format!("Color group / MIDI channel {}", c + 1));
+        let col = swatches[usize::from(c)];
+        ui.c.fill_rect(r.inset(1.0), col);
+        if c == current || hov {
+            ui.c.stroke_rrect(r.inset(1.0), 0.0, 2.0, Color::rgb(0xffffff));
+        }
+        let (_, _, lum) = col.hsl();
+        let ink = if lum > 0.55 { Color::rgb(0x2f3335) } else { Color::rgb(0xffffff) };
+        ui.c.text_center(Font::new(10), r, ink, &(c + 1).to_string());
+    }
 }
 
 /// Notes of one key at once (a copy laid on another, or two overlapping in part): each lies on the ones before it,
 /// whose edges show as a stack above it over the time they share, a 2 px layer for each note under it, three at most.
 /// The notes keep their places; only the layers tell that more lie there.
-fn stack_edges(ui: &mut Ui, g: &Geom, grid: &Rect, notes: &[Note], ch: Option<u16>) {
+fn stack_edges(ui: &mut Ui, g: &Geom, grid: &Rect, notes: &[Note], ch: Option<u16>, palettes: &[crate::note_colours::NoteColours; 16]) {
     const LAYER: f32 = 2.0;
     const MOST: usize = 3;
-    let t = ui.t;
     // This channel's notes in view, by key, in painting order.
-    let mut keys: std::collections::BTreeMap<u16, Vec<Rect>> = std::collections::BTreeMap::new();
+    let mut keys: std::collections::BTreeMap<u16, Vec<(Rect, u8)>> = std::collections::BTreeMap::new();
     for n in notes.iter().filter(|n| Some(n.channel) == ch) {
         if let Some(r) = g.note_rect(n).filter(|r| r.right() > grid.x && r.x < grid.right()) {
-            keys.entry(n.key).or_default().push(r);
+            keys.entry(n.key).or_default().push((r, n.colour()));
         }
     }
     for rects in keys.values().filter(|v| v.len() > 1) {
-        for (a, r) in rects.iter().enumerate() {
+        for (a, &(r, colour)) in rects.iter().enumerate() {
+            let p = palettes[usize::from(colour)];
             let mut layer = 0;
-            for under in rects[..a].iter().rev() {
+            for &(under, _) in rects[..a].iter().rev() {
                 let (x0, x1) = (r.x.max(under.x) + 1.0, r.right().min(under.right()) - 1.0);
                 if x1 - x0 < 1.0 {
                     continue;
                 }
                 layer += 1;
                 let y = r.y - LAYER * layer as f32;
-                ui.c.fill_rect(Rect::new(x0, y, x1 - x0, 1.0), t.note_rim);
-                ui.c.fill_rect(Rect::new(x0, y + 1.0, x1 - x0, LAYER - 1.0), t.note_bottom);
+                ui.c.fill_rect(Rect::new(x0, y, x1 - x0, 1.0), p.rim);
+                ui.c.fill_rect(Rect::new(x0, y + 1.0, x1 - x0, LAYER - 1.0), p.bottom);
                 if layer == MOST {
                     break;
                 }

@@ -135,6 +135,8 @@ pub struct PianoState {
     pub chord_name: bool,
     /// The group a click on a grouped note highlights (spec: ui/piano-note-groups.md §3).
     pub group_hl: Option<crate::note_groups::Highlight>,
+    /// The colour tab's palette of colour groups is open (the tab above the grid).
+    pub colour_open: bool,
     sel: Vec<usize>,
     sel_key: (u16, u16),
 }
@@ -173,6 +175,7 @@ impl Default for PianoState {
             locate_seen: None,
             stamp: None,
             group_hl: None,
+            colour_open: false,
             sel: Vec::new(),
             sel_key: (0, 0),
         }
@@ -596,6 +599,18 @@ pub fn toggle_new_type(s: &mut State, slide: bool) -> bool {
     }
     s.piano.last_controls = Some(n);
     on
+}
+
+/// The colour group new notes get: the last clicked note's, else 0.
+pub fn new_colour(s: &State) -> u8 {
+    s.piano.last_controls.map_or(0, |n| n.colour())
+}
+
+/// Sets new notes' colour group, keeping the other controls of the last clicked note (or the defaults).
+pub fn set_new_colour(s: &mut State, c: u8) {
+    let mut n = s.piano.last_controls.unwrap_or_else(|| Note::step(0, 0));
+    n.group = (n.group & !0x0F) | (c & 0x0F);
+    s.piano.last_controls = Some(n);
 }
 
 /// Delete notes by index.

@@ -299,6 +299,10 @@ pub enum Action {
     PianoToolsMenu,
     /// The colour tab's Slide (`true`) or Portamento toggle: the type of new notes (spec: ui/piano-note-properties.md §5).
     PianoNewType(bool),
+    /// The piano roll's colour tab: opens or closes the palette of colour groups for new notes.
+    PianoColourTab,
+    /// A colour group of the piano roll's colour tab palette, 0..=15.
+    PianoColour(u8),
     /// Toolbar Snap to scale: left click toggles "Snap PR notes to scale", right click its menu (spec: ui/piano-scale-snap.md §1).
     PianoScaleSnap,
     /// Toolbar Stamp: the stamp menu (spec: ui/piano-chord-stamp.md §1).
@@ -6544,6 +6548,10 @@ impl App {
         if action != Some(Action::Perf(crate::perf::PerfAct::Find)) {
             self.state.perf.finding = false;
         }
+        if self.state.piano.colour_open && !matches!(action, Some(Action::PianoColour(_) | Action::PianoColourTab)) {
+            self.state.piano.colour_open = false;
+            self.invalidate();
+        }
         if self.state.lane_menu && !matches!(action, Some(Action::PianoLanePick(_))) {
             self.state.lane_menu = false;
             return;
@@ -9240,6 +9248,14 @@ impl App {
                 let cmd = if slide { crate::piano_tools::NCmd::NewSlide } else { crate::piano_tools::NCmd::NewPorta };
                 self.state.message = crate::piano_tools::run(self, cmd);
                 self.invalidate();
+            }
+            Action::PianoColourTab => {
+                s.piano.colour_open = !s.piano.colour_open;
+            }
+            Action::PianoColour(c) => {
+                piano::set_new_colour(s, c);
+                s.piano.colour_open = false;
+                s.message = Some(format!("Note color: color group {}", c + 1));
             }
             Action::PianoScaleSnap => {
                 self.state.message = crate::piano_tools::run(self, crate::piano_tools::NCmd::ScaleSnapNotes);
@@ -16708,6 +16724,60 @@ mod tests {
         frame(&mut app, &mut c, None);
         app.act(Action::PianoNewType(true));
         assert_eq!(piano::new_type(&app.state), (false, true), "the tab's slide toggle");
+    }
+
+    /// The colour tab opens its 16 colour groups, picks the colour of new notes, draws notes in their group's colour
+    /// and Shift+C selects the notes of that group (spec: ui/piano-note-properties.md §3, §5).
+    #[test]
+    fn piano_colour_tab_picks_shows_and_selects_colour_groups() {
+        use crate::keys::Key;
+        let (mut app, mut c) = piano_with_note(100);
+        piano::pattern_mut(&mut app.state.session).notes.clear();
+        frame(&mut app, &mut c, None);
+        assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder("Note color")), "the tab works");
+        let tab = hit_rect(&app, &Action::PianoColourTab);
+        app.mouse_move(tab.x + 10.0, tab.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert!(app.state.piano.colour_open, "the tab opens its palette");
+        frame(&mut app, &mut c, None);
+        let swatch = hit_rect(&app, &Action::PianoColour(3));
+        app.mouse_move(swatch.cx(), swatch.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert!(!app.state.piano.colour_open, "picking closes the palette");
+        assert_eq!(piano::new_colour(&app.state), 3);
+        // New notes take the picked colour group.
+        app.mouse_move(700.0, 500.0);
+        app.mouse_down();
+        app.mouse_up();
+        let n = *piano::notes(&app.state.session).last().unwrap();
+        assert_eq!(n.colour(), 3);
+        // The note is drawn in its group's colour, not group 0's green.
+        let g = app.piano_geom().unwrap();
+        let r = g.note_rect(&n).unwrap();
+        let (x, y) = ((r.right() - 6.0) as u32, (r.bottom() - 4.0) as u32);
+        frame(&mut app, &mut c, None);
+        let group3 = c.pixmap.pixel(x, y).map(|p| (p.red(), p.green(), p.blue()));
+        piano::pattern_mut(&mut app.state.session).notes[0].group &= !0x0F;
+        frame(&mut app, &mut c, None);
+        let group0 = c.pixmap.pixel(x, y).map(|p| (p.red(), p.green(), p.blue()));
+        assert_ne!(group3, group0, "the group's colour is drawn");
+        // Shift+C selects the notes of the current colour group (3), not group 0's.
+        piano::pattern_mut(&mut app.state.session).notes[0].group |= 3;
+        let mut other = piano::notes(&app.state.session)[0];
+        other.position += 48;
+        other.group &= !0x0F;
+        piano::pattern_mut(&mut app.state.session).notes.push(other);
+        app.state.toggles.retain(|t| *t != "typing");
+        app.key(&Key::Character("c".into()), false, false);
+        app.shift = true;
+        app.key(&Key::Character("c".into()), false, false);
+        app.shift = false;
+        let ch = piano::channel(&app.state).unwrap();
+        let sel = app.state.piano.selection(app.state.pattern(), Some(ch));
+        assert_eq!(sel.len(), 1, "only the note of colour 3");
+        assert_eq!(piano::notes(&app.state.session)[sel[0]].colour(), 3);
     }
 
     /// A Stamp draws its chord from the clicked key, one undo step; "Only one" goes back to single notes (spec:
