@@ -47,6 +47,8 @@ pub enum Win {
     Strum,
     /// The piano roll's Note properties window (spec: ui/piano-note-properties.md).
     NoteProps,
+    /// An audio clip's Clip properties window (spec: ui/playlist-clip-properties.md).
+    ClipProps,
     /// The piano roll's Arpeggiate dialog (spec: ui/piano-arpeggiate.md).
     Arp,
     /// The piano roll's Flam, Flip and Scale levels dialogs, one at a time (spec: ui/piano-flam.md, ui/piano-flip.md,
@@ -186,6 +188,8 @@ pub enum Action {
     Strum(crate::strum::Act),
     /// A control of the piano roll's Note properties window (spec: ui/piano-note-properties.md).
     NoteProps(crate::note_props::Act),
+    /// A control of an audio clip's Clip properties window (spec: ui/playlist-clip-properties.md).
+    ClipProp(crate::clip_props::Act),
     /// The container window's names and buttons (`crate::container::CAct`).
     Container(crate::container::CAct),
     /// The plugin palette's controls (spec: ui/plugin-menu.md §6).
@@ -1140,6 +1144,8 @@ pub struct State {
     pub strum: crate::strum::StrumUi,
     /// The piano roll's Note properties window (spec: ui/piano-note-properties.md).
     pub note_props: crate::note_props::NotePropsUi,
+    /// The audio clip's Clip properties window (spec: ui/playlist-clip-properties.md).
+    pub clip_props: crate::clip_props::ClipPropsUi,
     /// The piano roll's Arpeggiate dialog: where it is, its settings and pattern, its preview session.
     pub arp: crate::arpeggiate::ArpUi,
     /// The piano roll's Flam, Flip and Scale levels dialogs: where each was, their settings, the preview session.
@@ -1715,6 +1721,7 @@ impl App {
                 events_back: None,
                 strum: Default::default(),
                 note_props: Default::default(),
+                clip_props: Default::default(),
                 arp: Default::default(),
                 piano_dlg: Default::default(),
                 toggles: vec!["typing"],
@@ -2469,10 +2476,11 @@ impl App {
         s.rack_scroll_x = 0.0;
         s.mixer_scroll = 0.0;
         s.rack.reset();
-        for w in [Win::Plugin, Win::Events, Win::Container, Win::PluginPalette, Win::NoteProps] {
+        for w in [Win::Plugin, Win::Events, Win::Container, Win::PluginPalette, Win::NoteProps, Win::ClipProps] {
             s.hide(w);
         }
         crate::note_props::close(s);
+        crate::clip_props::close(s);
         s.events_back = None;
         s.piano.reset();
         s.playlist.reset();
@@ -3685,6 +3693,28 @@ impl App {
         self.invalidate();
     }
 
+    // ---------------------------------------------------------------- Clip properties (spec: ui/playlist-clip-properties.md)
+
+    /// Opens the Clip properties window on audio clip `i`, centred the first time, then where it was left.
+    pub fn open_clip_props(&mut self, i: usize) {
+        let s = &mut self.state;
+        if !s.clip_props.placed {
+            let (w, h) = views::clip_props::SIZE;
+            s.clip_props.pos =
+                (((s.screen.0 - w) / 2.0).max(0.0).round(), ((s.screen.1 - h) / 2.0).max(views::work_y(s)).round());
+            s.clip_props.placed = true;
+        }
+        if crate::clip_props::open(s, i) {
+            s.raise(Win::ClipProps);
+        }
+        self.invalidate();
+    }
+
+    fn clip_prop_act(&mut self, a: crate::clip_props::Act) {
+        crate::clip_props::act(&mut self.state, a);
+        self.invalidate();
+    }
+
     // ---------------------------------------------------------------- Arpeggiate dialog (spec: ui/piano-arpeggiate.md)
 
     /// Tools ▸ Arpeggiate… and Alt+A: open the dialog in front (centred over the main window the first time, then where
@@ -4237,8 +4267,10 @@ impl App {
         let s = &mut self.state;
         let edited = s.session.dirty || s.session.project.written_at().is_some();
         s.session.control.settle_tick(&mut s.session.project, edited);
-        // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1).
-        if crate::note_props::follow(s) {
+        // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1);
+        // Clip properties close when their clip goes or another arrangement is shown.
+        let closed = crate::note_props::follow(s) | crate::clip_props::follow(s);
+        if closed {
             self.invalidate();
         }
         self.control_tick();
@@ -9113,6 +9145,7 @@ impl App {
             Action::Touch(a) => self.touch_act(a),
             Action::Strum(a) => self.strum_act(a),
             Action::NoteProps(a) => self.note_props_act(a),
+            Action::ClipProp(a) => self.clip_prop_act(a),
             Action::Container(a) => self.container_act(a),
             Action::Palette(a) => self.palette_act(a),
             Action::Arp(a) => self.arp_act(a),
@@ -9526,6 +9559,11 @@ impl App {
                 crate::note_props::close(s);
                 s.hide(Win::NoteProps);
                 self.damage_win(Win::PianoRoll);
+            }
+            Action::CloseWin(Win::ClipProps) => {
+                crate::clip_props::close(s);
+                s.hide(Win::ClipProps);
+                self.damage_win(Win::Playlist);
             }
             Action::CloseWin(Win::Strum) => {
                 crate::strum::cancel(s);
@@ -22209,8 +22247,11 @@ mod tests {
             app.alt = false;
             app.state.session.pending_open.take()
         };
-        // The defaults: Alt is Show clip properties (no window yet), no modifier Show channel settings.
-        assert_eq!(double(&mut app, &mut c, true), None, "Show clip properties opens nothing yet");
+        // The defaults: Alt is Show clip properties, no modifier Show channel settings.
+        assert_eq!(double(&mut app, &mut c, true), None, "Show clip properties opens the window");
+        assert!(app.state.shown(Win::ClipProps));
+        app.act(Action::CloseWin(Win::ClipProps));
+        assert!(!app.state.shown(Win::ClipProps));
         assert_eq!(double(&mut app, &mut c, false), Some(row));
         // Show channel settings to Alt (Show clip properties takes "(none)"): only Alt opens the sampler.
         let mut f = Form::applied();
@@ -22218,12 +22259,20 @@ mod tests {
         f.apply();
         assert_eq!((crate::prefs::choice(&CLIP_PROPERTIES), crate::prefs::choice(&CLIP_CHANNEL)), ("(none)", "Alt"));
         assert_eq!(double(&mut app, &mut c, false), None);
+        assert!(app.state.shown(Win::ClipProps), "Show clip properties is now the plain double-click");
+        app.act(Action::CloseWin(Win::ClipProps));
         assert_eq!(double(&mut app, &mut c, true), Some(row));
-        // Show channel settings "(disabled)": no double-click opens it.
+        assert!(!app.state.shown(Win::ClipProps), "Alt opens the channel settings");
+        // Show channel settings "(disabled)": the plain double-click still opens the clip properties, Alt opens
+        // nothing.
         f.pick(8, 0);
         f.apply();
+        assert_eq!((crate::prefs::choice(&CLIP_PROPERTIES), crate::prefs::choice(&CLIP_CHANNEL)), ("(none)", "(disabled)"));
         assert_eq!(double(&mut app, &mut c, true), None, "(disabled) never fires");
+        assert!(!app.state.shown(Win::ClipProps));
         assert_eq!(double(&mut app, &mut c, false), None);
+        assert!(app.state.shown(Win::ClipProps), "Show clip properties is the plain double-click");
+        app.act(Action::CloseWin(Win::ClipProps));
         let _ = std::fs::remove_file(&wav);
     }
 
