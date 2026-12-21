@@ -545,6 +545,40 @@ mod tests {
         assert_eq!(targets(&a.state, made).last(), Some(&target::mixer(t, target::MIXER_VOLUME)));
     }
 
+    /// spec: ui/add-clip-channels.md §3 and ui/automation-targets.md §3: ADD > Automation clip makes an unlinked clip
+    /// channel; once its clip is placed on the playlist, the clip window lists Target links (+ / Delete / Locate) and a
+    /// control moved while + is on joins it; Delete removes it.
+    #[test]
+    fn add_automation_clip_links_targets() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut a = App::new(None);
+        a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
+        a.state.playlist.reset();
+        a.state.z = vec![Win::Playlist];
+        a.paint(&mut c, None);
+        a.add_clip_channel(ChannelKind::Automation);
+        let made = a.state.session.project.channels.last().unwrap().index;
+        assert!(a.state.session.project.automation(made).is_some(), "an automation record with its default points");
+        let i = pl::place(&mut a.state, 1, 0);
+        assert_eq!(pl::clips(&a.state.session)[i].source, os_model::ClipSource::Channel(made));
+        assert!(targets(&a.state, made).is_empty(), "unlinked");
+        let hits = clip_window(&mut a, &mut c, made);
+        for h in [THit::Add, THit::Delete, THit::Locate] {
+            assert!(hits.iter().any(|x| x.0 == h), "{h:?} drawn");
+        }
+        assert!(!hits.iter().any(|x| matches!(x.0, THit::Row(_))), "no target rows yet");
+        hit(&mut a, THit::Add);
+        crate::params_ui::note(&mut a.state.tweaks, crate::params_ui::Tweak::Host(Action::Knob(KnobId::ChanPan(0))));
+        tweaked(&mut a);
+        assert_eq!(targets(&a.state, made).len(), 1, "the moved control joins the ADD-created clip");
+        hit(&mut a, THit::Add);
+        let hits = clip_window(&mut a, &mut c, made);
+        assert!(hits.iter().any(|x| x.0 == THit::Row(0)), "the target is listed");
+        hit(&mut a, THit::Row(0));
+        hit(&mut a, THit::Delete);
+        assert!(targets(&a.state, made).is_empty(), "Delete removes the link");
+    }
+
     /// spec: ui/automation-targets.md §4: Remove conflicts ticked, the control leaves the other clips' targets and its
     /// MIDI link goes; unticked, both stay.
     #[test]
