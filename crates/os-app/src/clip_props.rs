@@ -396,6 +396,7 @@ mod tests {
         assert_eq!(
             keys,
             [
+                ("Merge audio clips", ""),
                 ("Pitch selected audio clips one semitone down", "7"),
                 ("Pitch selected audio clips one semitone up", "8"),
                 ("Reverse selected audio clips", "9")

@@ -10,4 +10,5 @@ pub mod rack;
 pub mod mixer;
 pub mod playlist;
 pub mod container;
+pub mod controllers;
 pub mod notes;

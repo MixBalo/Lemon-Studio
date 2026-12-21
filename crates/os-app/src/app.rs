@@ -4172,7 +4172,6 @@ impl App {
             || self.state.browser_marquee.borrow().is_some()
             || self.state.browser_play.is_some()
             || self.state.cpu.fps_view
-            || self.tooltip_waiting()
     }
 
     /// Linux: a plugin window is open (its X11 events and the editor's run loop are served on the tick).
@@ -4416,7 +4415,7 @@ impl App {
     /// its value or caption. Hidden while a drag, menu, popup or box holds the interface.
     fn tooltip_text(&self) -> Option<(String, String)> {
         if !self.tooltip_on
-            || self.hover.is_none()
+            || !self.hover.as_ref().is_some_and(hover_is_visible)
             || self.hint.is_empty()
             || self.drag.is_some()
             || self.state.menu_open.is_some()
@@ -4432,7 +4431,7 @@ impl App {
     /// Whether the hover tooltip is waiting out its delay (so the shell keeps ticking until it can show).
     fn tooltip_waiting(&self) -> bool {
         !self.tooltip_on
-            && self.hover.is_some()
+            && self.hover.as_ref().is_some_and(hover_is_visible)
             && !self.hint.is_empty()
             && self.drag.is_none()
             && self.state.menu_open.is_none()
