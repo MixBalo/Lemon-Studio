@@ -273,7 +273,7 @@ pub fn accept_controller(app: &mut App, t: crate::typein::Target, c: ControllerO
         }
     };
     if links_changed {
-        s.session.project.get_mut().controller_links = links;
+        crate::edit::controllers::set_links(&mut s.session, links);
     }
     s.session.dirty = true;
     let snap = if undo.is_empty() {
