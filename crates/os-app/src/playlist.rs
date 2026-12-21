@@ -5747,6 +5747,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Consolidate mutes every source clip it rendered, whichever track each is on, and puts the render on a free track
+    /// below them; one undo step brings the sources back unmuted and takes the render away.
+    #[test]
+    fn consolidate_mutes_every_source_and_undoes_in_one_step() {
+        use os_model::{Clip, ClipSource};
+        let mut app = app();
+        let dir = std::env::temp_dir().join(format!("os-consolidate-undo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        app.state.session.path = Some(dir.join("Song.flp"));
+        let ppq = u32::from(app.state.session.project.ppq);
+        let ch = app.state.session.project.channels[0].index;
+        app.state.session.project.get_mut().patterns[0].notes = vec![os_model::Note { length: ppq, ..os_model::Note::step(ch, 0) }];
+        arr_mut(&mut app.state.session).clips = vec![
+            Clip::new(0, 4 * ppq, 0, ClipSource::Pattern(1)),
+            Clip::new(4 * ppq, 4 * ppq, 2, ClipSource::Pattern(1)),
+        ];
+        app.state.playlist.sel = vec![0, 1];
+        assert_eq!(consolidate(&mut app), "Consolidating...");
+        let t0 = std::time::Instant::now();
+        while app.state.session.export.is_some() || app.playlist_render.is_some() {
+            assert!(t0.elapsed().as_secs() < 120, "the render did not finish");
+            app.export_tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let done = clips(&app.state.session).to_vec();
+        assert_eq!(done.len(), 3);
+        assert!(done[0].muted && done[1].muted, "both sources muted");
+        assert!(!done[2].muted, "the render plays");
+        assert_eq!((done[2].position, done[2].length, done[2].track), (0, 8 * ppq, 3), "the render spans the sources below them");
+        crate::history_ui::ctrl_z(&mut app.state);
+        let back = clips(&app.state.session).to_vec();
+        assert_eq!(back.len(), 2, "one step: the render gone");
+        assert!(back.iter().all(|c| !c.muted), "one step: the sources unmuted");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// A solo belongs to the arrangement it was made in: shown another one, soloing there starts afresh rather than
     /// putting the first arrangement's track states on this one's tracks.
     #[test]
