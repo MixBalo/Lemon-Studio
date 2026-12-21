@@ -24,7 +24,7 @@
 #![allow(deprecated)] // writes the project directly (`crate::locked`; control-plane step 14 removes this)
 use std::borrow::Cow;
 
-use os_model::{ControlPoint, Note};
+use os_model::{ControlPoint, ControllerLink, Note};
 
 use crate::knob_id::KnobId;
 use crate::prefs;
@@ -71,6 +71,8 @@ pub enum Snap {
     /// The control plane's commands that take a step back (`control::run`'s undo); applying them gives the commands
     /// for the other way (`swap`).
     Commands(Vec<crate::control::Command>),
+    /// The project's internal controller links (event 227), as they were on one side of a change.
+    ControllerLinks(Vec<ControllerLink>),
     /// The timebase on one side of its change, with the ticks it holds (`Timebase`).
     Timebase(Box<Timebase>),
 }
@@ -602,6 +604,7 @@ impl Snap {
             Snap::Several(v) => Snap::Several(v.iter().map(|x| x.now(s)).collect()),
             // What each command would put back, as it is now (`swap` applies them).
             Snap::Commands(v) => Snap::Commands(v.iter().map(|c| c.now(s)).collect()),
+            Snap::ControllerLinks(_) => Snap::ControllerLinks(s.project.controller_links.clone()),
             Snap::Timebase(_) => Snap::Timebase(Box::new(Timebase::now(s))),
         }
     }
@@ -629,6 +632,7 @@ impl Snap {
             }
             Snap::Several(v) => v.iter_mut().for_each(|x| x.rescale(from, to)),
             Snap::Commands(v) => v.iter_mut().for_each(|c| c.rescale(from, to)),
+            Snap::ControllerLinks(_) => {}
             // A timebase step's ticks are at its own timebase.
             Snap::Timebase(_) => {}
         }
@@ -648,6 +652,9 @@ impl Snap {
             Snap::Several(v) => v.into_iter().rev().for_each(|x| x.put(s)),
             Snap::Commands(v) => {
                 crate::control::take_back_in(s, v);
+            }
+            Snap::ControllerLinks(links) => {
+                s.project.get_mut().controller_links = links;
             }
             Snap::Timebase(t) => {
                 let Timebase { ppq, patterns, arrangements } = *t;

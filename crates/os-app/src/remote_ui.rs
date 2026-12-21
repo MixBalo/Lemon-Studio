@@ -227,8 +227,9 @@ impl App {
         match c {
             RCmd::Link(t) => {
                 let (w, h) = crate::views::remote_box::SIZE;
-                // The Internal controller group makes it taller while the project has automation clips.
-                let h = if crate::auto_targets::clips(&self.state).is_empty() { h } else { h + crate::views::remote_box::INTERNAL_H };
+                // The Internal controller group makes it taller while the project has automation clips or controller
+                // outputs.
+                let h = if crate::auto_targets::any_internal(&self.state) { h + crate::views::remote_box::INTERNAL_H } else { h };
                 let (sw, sh) = self.state.screen;
                 let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
                 self.state.link_box = Some(LinkBox::new(&self.state.session.settings, t, at));
@@ -271,6 +272,12 @@ impl App {
     /// Accept: makes the link and closes the box (spec §3).
     pub fn link_accept(&mut self) {
         let Some(b) = self.state.link_box.take() else { return };
+        // A controller output chosen as internal controller (spec: ui/automation-targets.md §4).
+        if let Some(c) = b.controller.filter(|_| b.all.is_empty()) {
+            let c = crate::auto_targets::ControllerOut { track: c.0, slot: c.1, output: c.2 };
+            self.state.message = Some(crate::auto_targets::accept_controller(self, b.target, c, b.conflicts));
+            return self.invalidate();
+        }
         // An automation clip chosen as internal controller (spec: ui/automation-targets.md §4).
         if let Some(ch) = b.internal.filter(|_| b.all.is_empty()) {
             self.state.message = Some(crate::auto_targets::accept_internal(self, b.target, ch, b.conflicts));
@@ -308,11 +315,7 @@ impl App {
     /// A click on the box.
     pub fn link_box_act(&mut self, a: RAct) {
         if a == RAct::Internal {
-            let cur = self.state.link_box.as_ref().and_then(|b| b.internal);
-            let next = crate::auto_targets::next_internal(&self.state, cur);
-            if let Some(b) = self.state.link_box.as_mut() {
-                b.internal = next;
-            }
+            crate::auto_targets::cycle_internal(&mut self.state);
             return self.invalidate();
         }
         let Some(b) = self.state.link_box.as_mut() else { return };

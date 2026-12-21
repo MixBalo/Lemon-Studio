@@ -20,9 +20,10 @@ pub const SIZE: (f32, f32) = (270.0, 373.0);
 /// ui/automation-targets.md §4).
 pub const INTERNAL_H: f32 = 52.0;
 
-/// Whether the box shows the Internal controller group: one control's link, with clips in the project.
+/// Whether the box shows the Internal controller group: one control's link, with clips or controller outputs in the
+/// project.
 pub fn internal_shown(s: &State, b: &LinkBox) -> bool {
-    b.all.is_empty() && !crate::auto_targets::clips(s).is_empty()
+    b.all.is_empty() && crate::auto_targets::any_internal(s)
 }
 
 fn hit(ui: &mut Ui, r: Rect, a: RAct, hint: &'static str) -> bool {
@@ -120,8 +121,8 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         let gy = r.y + 322.0;
         group(ui, r, gy, 42.0, "Internal controller");
         let cb = Rect::new(r.x + 20.0, gy + 14.0, r.w - 40.0, 21.0);
-        let hov = hit(ui, cb, RAct::Internal, "Link assignment: an automation clip that drives the control (click for the next)");
-        combo(ui, cb, &crate::auto_targets::internal_name(s, b.internal), hov);
+        let hov = hit(ui, cb, RAct::Internal, "Link assignment: an automation clip or controller output that drives the control (click for the next)");
+        combo(ui, cb, &crate::auto_targets::internal_label(s, b), hov);
     }
     check(ui, r.x + 20.0, r.y + 326.0 + extra, b.conflicts, RAct::Conflicts, "Remove conflicts", "Auto-remove other conflicting assignments");
     let reset = Rect::new(r.x + 10.0, r.bottom() - 32.0, 80.0, 24.0);
