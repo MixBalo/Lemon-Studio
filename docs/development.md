@@ -62,7 +62,7 @@ where FL Studio's factory content is looked for (by default the newest `/Applica
 cargo test --workspace
 ```
 
-Tests that need an audio device, a real plugin, FL exports, screenshots or project-file corpora are marked
+Tests that need an audio device, a real plugin, compatibility export fixtures, screenshots or project-file corpora are marked
 `#[ignore = "needs <fixture>"]`, naming the environment variable they need. A normal run reports them as ignored;
 running one explicitly without its fixture fails with that message. Set the variable and run the test by name, e.g.:
 
@@ -72,8 +72,9 @@ OS_SHOT_DIR=shots cargo test -p os-app --lib browser_shots -- --ignored
 ```
 
 `OPENSTUDIO_FLP_CORPUS` names a text file listing `.flp` paths, one per line; `OPENSTUDIO_FLP_PAIRS` lists
-`original<TAB>resave` pairs. `OS_PC_NULL` and `OS_FC_NULL` name folders of FL Peak Controller / Formula Controller
-export `*.case` files (`OS_FX_NULL`, `OPENSTUDIO_EQ_EXPORTS`, `OPENSTUDIO_PDC_EXPORTS` are the other null-test folders).
+`original<TAB>resave` pairs. `OS_PC_NULL` and `OS_FC_NULL` name folders of Peak Controller / Formula Controller
+compatibility export `*.case` files (`OS_FX_NULL`, `OPENSTUDIO_EQ_EXPORTS`, `OPENSTUDIO_PDC_EXPORTS` are the other
+null-test folders).
 
 The VST 3 and CLAP tests that host Lemon Studio's own plugins need the bundled builds made first; without them they are
 ignored, and run explicitly they fail saying the bundle is not built:
