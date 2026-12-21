@@ -469,6 +469,8 @@ pub enum Cmd {
     MergeTrack(u16),
     /// Edit ▸ Merge automation clips (Ctrl+Alt+G; spec: ui/playlist-merge-tracks.md §2).
     MergeAutomation,
+    /// Edit ▸ Merge audio clips: adjacent parts of one sample become one clip.
+    MergeAudio,
     /// Tools ▸ Clone selected playlist track(s); the track menu's Clone... (spec: ui/playlist-merge-tracks.md §3).
     CloneTracks,
     CloneTrack(u16),
@@ -2159,6 +2161,7 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
                 PItem::new("Merge pattern clips", Cmd::MergeClips(false)).key("Ctrl+G"),
                 PItem::new("Merge similar pattern clips", Cmd::MergeClips(true)).key("Shift+Ctrl+G"),
                 PItem::new("Merge automation clips", Cmd::MergeAutomation).key("Ctrl+Alt+G"),
+                PItem::new("Merge audio clips", Cmd::MergeAudio),
                 PItem::sep(),
                 PItem::new("Pitch selected audio clips one semitone down", Cmd::PitchSelected(-1)).key("7"),
                 PItem::new("Pitch selected audio clips one semitone up", Cmd::PitchSelected(1)).key("8"),
@@ -3893,6 +3896,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::Plugin(c) => return crate::plugin_menu::run(app, c),
         Cmd::MergeAutomation => return crate::playlist_merge::merge_automation(app),
+        Cmd::MergeAudio => return crate::playlist_merge::merge_audio(&mut app.state),
         Cmd::Project(c) => return crate::project_picker::run(app, c),
         Cmd::Rack(c) => return crate::rack::run(app, c),
         Cmd::Tempo(c) => return crate::tempo_menu::run(app, c),
@@ -4306,6 +4310,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::DeleteSpace => (!arr_edit(s, ARRANGER_EDIT, delete_space)).then(|| "Delete space: make a time selection first (right-drag the ruler)".into()),
         Cmd::Consolidate | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipPreview(_) | Cmd::TypeIn(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::MidiExt(_) => None,
+        Cmd::MergeAudio => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             Some(if s.playlist.stretch { "Stretch mode on: resizing an audio clip stretches it".into() } else { "Stretch mode off".into() })

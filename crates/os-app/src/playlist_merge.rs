@@ -11,7 +11,7 @@ use os_model::{AutoMode, AutoPoint, ChannelKind, Clip, ClipSource};
 
 use crate::app::State;
 use crate::control::command::{ClipIn, Command, ControlIn, LockIn, NoteIn};
-use crate::playlist::{clips, track_info, ARRANGER_EDIT};
+use crate::playlist::{arr_mut, clips, track_info, ARRANGER_EDIT};
 
 /// What a merge works out before it applies: the clips it replaces, each group's start, end and track.
 struct Plan {
@@ -405,6 +405,55 @@ pub fn links_chosen(s: &mut State, group: &[usize], reply: &crate::dialog::Reply
     apply_automation(s, group, links)
 }
 
+/// Edit ▸ Merge audio clips: selected audio clips that are adjacent parts of one sample on one track, with the same
+/// settings, become one clip. One undo step. The message to show.
+pub fn merge_audio(s: &mut State) -> Option<String> {
+    let mut group = crate::clip_props::selected_audio(s);
+    let all = clips(&s.session);
+    group.sort_by_key(|&i| (all[i].position, i));
+    if group.len() < 2 {
+        return Some("Merge audio clips: select two or more adjacent audio clips".into());
+    }
+    let first = all[group[0]];
+    if first.reversed() {
+        return Some("Merge audio clips: reversed clips are not merged".into());
+    }
+    let mut end = first.end();
+    let mut windows = first.window;
+    for &i in group.iter().skip(1) {
+        let c = all[i];
+        // Same sample, track and settings; the next starts where the last ends, in time and in the sample.
+        if c.track != first.track || c.source != first.source || c.props != first.props || c.raw[..32] != first.raw[..32] || c.raw[36..] != first.raw[36..] {
+            return Some("Merge audio clips: the clips must play one sample with the same settings".into());
+        }
+        if c.position != end {
+            return Some("Merge audio clips: the clips must touch".into());
+        }
+        match (windows, c.window) {
+            (None, None) => {}
+            (Some((_, a)), Some((b, to))) if (a - b).abs() < 1e-3 => windows = Some((first.window.map_or(0.0, |w| w.0), to)),
+            (Some(_), None) | (None, Some(_)) | (Some(_), Some(_)) => {
+                return Some("Merge audio clips: the clips must play adjacent parts of the sample".into());
+            }
+        }
+        end = c.end();
+    }
+    let merged = Clip { position: first.position, length: end - first.position, window: windows, ..first };
+    let id = merged.id;
+    let gone = group.clone();
+    crate::playlist::arr_edit(s, ARRANGER_EDIT, |s| {
+        let arr = arr_mut(&mut s.session);
+        for &i in gone.iter().rev() {
+            if i < arr.clips.len() {
+                arr.clips.remove(i);
+            }
+        }
+        arr.clips.push(merged);
+    });
+    s.playlist.sel = clips(&s.session).iter().position(|c| c.id.0 == id.0).into_iter().collect();
+    Some(format!("Merged {} audio clips", group.len()))
+}
+
 /// The track menu's Merge pattern clips (§1): the pattern clips on track `t` (0-based).
 pub fn merge_track(s: &mut State, t: u16) -> Option<String> {
     let on: Vec<usize> = clips(&s.session).iter().enumerate().filter(|(_, c)| c.track == t).map(|(i, _)| i).collect();
@@ -594,6 +643,38 @@ mod tests {
         assert_eq!(merge_selected(&mut app.state, false), Some("Merge pattern clips: select two or more pattern clips".into()));
     }
 
+    /// Two selected audio clips that are adjacent parts of one sample become one clip, with one undo step; clips with
+    /// a gap in time or in the sample are left alone.
+    #[test]
+    fn merge_audio_clips() {
+        let mut app = App::new(None);
+        let mut p = crate::projects::test_project();
+        p.channels[0].kind = ChannelKind::AudioClip;
+        let ch = p.channels[0].index;
+        app.state.session.project = crate::locked::Locked::new(p);
+        app.state.session.control.settle(app.state.session.project.get_mut());
+        arr_mut(&mut app.state.session).clips = vec![
+            Clip { window: Some((0.0, 100.0)), ..Clip::new(0, 96, 0, ClipSource::Channel(ch)) },
+            Clip { window: Some((100.0, 200.0)), ..Clip::new(96, 96, 0, ClipSource::Channel(ch)) },
+            Clip { window: Some((300.0, 400.0)), ..Clip::new(192, 96, 0, ClipSource::Channel(ch)) },
+        ];
+        app.state.playlist.sel = vec![0, 1];
+        assert_eq!(merge_audio(&mut app.state), Some("Merged 2 audio clips".into()));
+        let mut all: Vec<_> = clips(&app.state.session).iter().copied().collect();
+        all.sort_by_key(|c| c.position);
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].position, all[0].length, all[0].window), (0, 192, Some((0.0, 200.0))));
+        assert_eq!((all[1].position, all[1].window), (192, Some((300.0, 400.0))));
+        assert_eq!(app.state.session.history.newest_done(), Some(ARRANGER_EDIT));
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+        assert_eq!(clips(&app.state.session).len(), 3);
+        app.state.playlist.sel = vec![1, 2];
+        assert_eq!(merge_audio(&mut app.state), Some("Merge audio clips: the clips must play adjacent parts of the sample".into()));
+        app.state.playlist.sel = vec![0, 2];
+        assert_eq!(merge_audio(&mut app.state), Some("Merge audio clips: the clips must touch".into()));
+        assert_eq!(clips(&app.state.session).len(), 3);
+    }
+
     /// Shift+Ctrl+G: the same pair laid out alike on another track becomes a clip of the merged pattern too; the lone
     /// clip stays.
     #[test]
@@ -625,7 +706,8 @@ mod tests {
             [
                 ("Merge pattern clips", "Ctrl+G"),
                 ("Merge similar pattern clips", "Shift+Ctrl+G"),
-                ("Merge automation clips", "Ctrl+Alt+G")
+                ("Merge automation clips", "Ctrl+Alt+G"),
+                ("Merge audio clips", "")
             ]
         );
         let m = track_menu(&app.state, 3, 0.0, 0.0);
