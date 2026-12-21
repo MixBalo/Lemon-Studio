@@ -4,9 +4,10 @@ Topic branches for the `automation-recording-gaps` work. Every branch is cut fro
 `6fae274b` (Merge pull request #510) and pushed to the fork `origin` (`https://github.com/MixBalo/Lemon-Studio.git`).
 No pull request has been opened against `upstream` and nothing here was force-pushed.
 
-Each branch was cherry-picked from the integration branch `automation-recording-gaps` and tested on its own branch
-with the workspace's Rust test suites (targeted filters where noted, plus a full workspace debug and release run on
-`automation-recording-gaps`: 2,844 passed, 0 failed, 131 ignored).
+Each branch was cherry-picked from the integration branch `automation-recording-gaps` and verified in the later
+verification pass: every branch was checked out and passed `cargo build --workspace --locked` and
+`cargo test --workspace --locked` on its own (24/24 branches). The integration branch also passed the full workspace
+debug and release suites: 2,844 passed, 0 failed, 131 ignored each.
 
 AI-assisted disclosure for every branch: the changes were drafted and tested with an AI coding agent (OpenCode) and
 reviewed against the repository's tests and specifications. Clean-room statement for every branch: the code was
@@ -123,9 +124,9 @@ branch).
 
 ## `fix/missing-fl-plugins`
 
-**Title:** Missing files: report FL plugins that have no Lemon version
+**Title:** Missing files: report original plugins that have no Lemon version
 **Branch:** `fix/missing-fl-plugins` (commit `51ed8bf8`)
-**Broken:** Channels and slots for FL plugins with no Lemon recreation were silent/dry without being listed as
+**Broken:** Channels and slots for original plugins with no Lemon recreation were silent/dry without being listed as
 missing or explained.
 **Changed:** The missing-files box reports them as "(no Lemon version)" while keeping the project data intact.
 **Proving test:** `cargo test -p os-app --lib fl_plugins_without_a_lemon_version_are_reported` (1 passed on the
@@ -197,9 +198,9 @@ passed on the branch), including `event_panel_release_lane_is_greyed_out`,
 
 **Title:** Test: Consolidate mutes every source clip and undoes in one step
 **Branch:** `fix/consolidate-keeps-clips` (commit `96a3a184`)
-**Broken:** The regression was that Consolidate could leave source clips unmuted or undo them in more than one
-step; there was no test pinning the whole selection's mute state and one-step undo.
-**Changed:** Adds the regression test covering every source clip and one undo step (no production code change).
+**Coverage gap:** There was no test pinning the whole selection's mute state and one-step undo for Consolidate.
+**Changed:** Adds the regression test covering every source clip and one undo step (no production code change; no
+product bug is claimed here).
 **Proving test:** `cargo test -p os-app --lib consolidate_mutes_every_source_and_undoes_in_one_step` (1 passed on
 the branch).
 **AI-assisted:** yes (OpenCode). **Clean-room:** yes.
@@ -208,10 +209,10 @@ the branch).
 
 **Title:** Test: ADD > Automation clip creates a linkable clip whose targets can be edited
 **Branch:** `test/automation-add-clip-links` (commit `e1190b56`)
-**Broken:** The ADD > Automation clip path and its Target links list (add/delete/locate) were not pinned end to
-end by a test.
+**Coverage gap:** The ADD > Automation clip path and its Target links list (add/delete/locate) were not pinned end
+to end by a test.
 **Changed:** Adds the end-to-end regression test for an unlinked ADD-created clip, moving a control to add a
-target, and deleting it (no production code change).
+target, and deleting it (no production code change; no product bug is claimed here).
 **Proving test:** `cargo test -p os-app --lib add_automation_clip_links_targets` (1 passed on the branch).
 **AI-assisted:** yes (OpenCode). **Clean-room:** yes.
 
@@ -248,8 +249,10 @@ one, and idle ticks drive the delay without keeping animations running.
 controller chooser only listed automation clips.
 **Changed:** The Internal controller chooser lists the project's Peak Controller outputs (Peak+LFO, Peak, LFO) and
 Formula Controller output, cycles through clips and outputs, and Accept writes a `ControllerLink` (source slot,
-output, target) with one undo step. Remove conflicts clears the control's other controller links, automation-clip
-targets and MIDI link in the same step. Controller links are written through `os-session`'s edit module.
+output, target) with one undo step. Remove conflicts clears the control's other controller links and automation-clip
+targets in the same undo step, and removes its MIDI link (the MIDI link removal is not part of the undo snapshot, as
+in the existing automation-clip Internal controller path). Controller links are written through `os-session`'s edit
+module.
 **Proving test:** `cargo test -p os-app --lib auto_targets` (11 passed on the branch), including
 `internal_controller_links_a_controller_output` and `internal_controller_remove_conflicts`.
 **AI-assisted:** yes (OpenCode). **Clean-room:** yes.

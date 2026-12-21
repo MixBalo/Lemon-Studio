@@ -81,12 +81,13 @@ as the original plays them").
 - **Tracking:** the two tracking pages map a note's velocity (Vol) or key (Key) to a level/pan/pitch offset. It
   belongs in the note-level computation in `push_note`, next to the channel's own levels, so it applies to hosted
   instruments too (FL's tracking is a generator feature, so arguably only Lemon channels — a decision to make with a
-  measurement against FL before wiring it).
+  measurement against the original application before wiring it).
 
 **Estimate.** 8–12 days. Lifting and sharing the burn generators 2 days; arpeggiator live playback 2–3; echo 1–2;
-gate/shift 1; tracking 2–3 including the FL comparison. The unknowns are the original's exact laws for gate time,
-time shift and tracking — the specs describe them as pages, but the audit that produced `docs/status.md` did not
-measure them, so expect a measurement pass against FL exports first (1–2 days of the total).
+gate/shift 1; tracking 2–3 including the comparison with the original. The unknowns are the original's exact laws
+for gate time, time shift and tracking — the specs describe them as pages, but the audit that produced `docs/status.md`
+did not measure them, so expect a measurement pass against the original application's exports first (1–2 days of the
+total).
 
 ## 3. Browser tags
 
@@ -155,8 +156,9 @@ a view plus an edit model:
 
 1. A track header affordance that expands a grouped take into lanes (the group's tracks drawn stacked in the
    playlist), collapsing back to the lead track.
-2. A "comp" representation: either keep the passes as whole clips with per-clip mute (what FL does — the top lane
-   wins where clips overlap) or cut the passes at the comp boundaries. FL's model is the first; it needs no new
+2. A "comp" representation: either keep the passes as whole clips with per-clip mute (what the original does — the
+   top lane wins where clips overlap) or cut the passes at the comp boundaries. The original's model is the first; it
+   needs no new
    project data, only a rule in `play_project_in`/the engine about which clip of an overlapping stack sounds.
 3. Slicing a lane at the playhead and promoting a region to the lead track.
 
@@ -165,6 +167,6 @@ clip edit commands need a "which lane" dimension through undo (the part that tou
 
 ## 6. Not estimated here
 
-Patcher's graph editor, the pitch-correction and stem-separation tools, scripting (Control builder, Script output),
+The modular graph editor, the pitch-correction and stem-separation tools, scripting (Control builder, Script output),
 Audio Units hosting and the 32-bit CLAP/VST3 bridge are each a project of their own; `alpha-checklist.md` already
 scopes them, and none is a small change to the current tree.

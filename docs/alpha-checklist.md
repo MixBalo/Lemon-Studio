@@ -212,7 +212,7 @@ the alpha; the larger gaps it found are on the roadmap.
   signature and time-signature markers (`bars_follow_the_time_signature`)
 - [x] **ADD ▸ Automation clip can be linked.** Double-clicking an automation clip opens its Target links list (Add,
   Delete, Locate); the clip's targets are added from the controls moved while Add is on
-- [x] **FL plugins with no Lemon version are reported.** Their channels play silent and their slots pass dry, and the
+- [x] **Original plugins with no Lemon version are reported.** Their channels play silent and their slots pass dry, and the
   missing-files box lists them as "(no Lemon version)" (`fl_plugins_without_a_lemon_version_are_reported`)
 - [x] **Export's Resampling choice reaches Lemon Sampler channels.** The export sends its points through the
   hostlink (10-byte SysEx) to the sampler's resampler, as it does for the engine's own voices and the converter after
