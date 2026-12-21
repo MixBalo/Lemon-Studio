@@ -66,6 +66,16 @@ pub struct FrameInfo {
     pub song_pos_drag: bool,
     /// What the toolbar editor's drag carries (spec: ui/toolbar-menu.md §8).
     pub bar_drag: Option<crate::toolbar::BarDrag>,
+    /// The hover tooltip bubble, while the cursor has rested on a control.
+    pub tooltip: Option<Tooltip>,
+}
+
+/// A hover tooltip: its top-left (`at`, beside the cursor) and its two lines (the control's name, the value or hint).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tooltip {
+    pub at: (f32, f32),
+    pub name: String,
+    pub caption: String,
 }
 
 /// UI text at a nominal size (Cuprum; spec §10).
@@ -258,6 +268,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // The floating hint bar, over every window (spec: ui/toolbar-menu.md §4).
     if s.toolbar.hint_bar {
         toolbar::paint_hint_bar(ui, s, f);
+    }
+    if let Some(tip) = &f.tooltip {
+        os_ui::kit::tooltip(ui.c, ui.t, tip.at, &tip.name, &tip.caption, Rect::new(0.0, 0.0, w, h));
     }
     let overlays = ui.hit_count();
     // The toolbar editor's palette goes over the windows, which docked plugin windows leave free like any overlay (spec:

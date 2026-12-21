@@ -589,6 +589,8 @@ pub struct Shown {
 
 /// The hint panel (spec §2): its text changes whenever the hovered control does.
 pub const HINT_RECT: Rect = Rect::new(73.0, 5.0, 289.0, 31.0);
+/// How long the cursor rests on a control before its hover tooltip appears.
+pub const TOOLTIP_DELAY: f64 = 0.5;
 /// The toolbar's output monitor (scope / analyzer and peak bars).
 const MONITOR_RECT: Rect = Rect::new(880.0, 4.0, 168.0, 33.0);
 /// The toolbar's CPU panel.
@@ -1462,6 +1464,10 @@ pub struct App {
     /// A toolbar button right-pressed and not released yet: (its hit, what the release over it runs).
     armed_right: Option<(Action, Action)>,
     hover_rect: Option<Rect>,
+    /// The control the cursor is resting on and when it got there (the hover tooltip's delay).
+    hover_since: Option<(Action, std::time::Instant)>,
+    /// The hover tooltip is showing now.
+    tooltip_on: bool,
     damage: Damage,
     /// Typing keyboard (spec: ui/typing-keyboard.md): keys held now as (physical key, rack row,
     /// note key), the octave shift, and whether the transport has the project for live notes.
@@ -1748,6 +1754,8 @@ impl App {
             raise_at: None,
             armed_right: None,
             hover_rect: None,
+            hover_since: None,
+            tooltip_on: false,
             damage: Damage::Full,
             typing_held: Vec::new(),
             perf_typed: Vec::new(),
@@ -4205,6 +4213,12 @@ impl App {
         // CPU panel (spec: ui/main-window.md §13) and the Plugin performance monitor: a reading at the panel's refresh
         // rate.
         let now = crate::anim::now();
+        if self.tooltip_waiting()
+            && self.hover_since.as_ref().is_some_and(|(_, since)| now.duration_since(*since).as_secs_f64() >= TOOLTIP_DELAY)
+        {
+            self.tooltip_on = true;
+            self.invalidate();
+        }
         self.song_pos_tick(now);
         self.hold_tick(now);
         self.ease_tick(now);
@@ -4300,7 +4314,41 @@ impl App {
                 Some(Drag::Bar(d)) => Some(d),
                 _ => None,
             },
+            tooltip: self.tooltip_text().map(|(name, caption)| views::Tooltip {
+                at: (self.mouse.0 + 12.0, self.mouse.1 + 18.0),
+                name,
+                caption,
+            }),
         }
+    }
+
+    /// The hover tooltip's two lines while it shows: the hint before its first ": " is the control's name, the rest
+    /// its value or caption. Hidden while a drag, menu, popup or box holds the interface.
+    fn tooltip_text(&self) -> Option<(String, String)> {
+        if !self.tooltip_on
+            || !self.hover.as_ref().is_some_and(hover_is_visible)
+            || self.hint.is_empty()
+            || self.drag.is_some()
+            || self.state.menu_open.is_some()
+            || self.state.playlist.popup.is_some()
+            || self.state.link_box.is_some()
+        {
+            return None;
+        }
+        let (name, caption) = self.hint.split_once(": ").unwrap_or((&self.hint, ""));
+        Some((name.to_string(), caption.to_string()))
+    }
+
+    /// Whether the hover tooltip is waiting out its delay (so the shell keeps ticking until it can show).
+    fn tooltip_waiting(&self) -> bool {
+        !self.tooltip_on
+            && self.hover.as_ref().is_some_and(hover_is_visible)
+            && !self.hint.is_empty()
+            && self.drag.is_none()
+            && self.state.menu_open.is_none()
+            && self.state.playlist.popup.is_none()
+            && self.state.link_box.is_none()
+            && self.hover_since.is_some()
     }
 
     /// Options ▸ Detached on window `w` (the Mixer, the Channel rack; spec: ui/mixer.md §6.2, Lemon Studio's design):
@@ -5806,6 +5854,11 @@ impl App {
     /// Mouse moved; returns whether a repaint is needed.
     pub fn mouse_move(&mut self, x: f32, y: f32) -> bool {
         self.mouse = (x, y);
+        if self.tooltip_on {
+            self.tooltip_on = false;
+            self.invalidate();
+        }
+        self.hover_since = None;
         self.hold_moved(x, y);
         if self.drag.is_none() && crate::browser::autohide_move(&mut self.state, x, y) {
             self.invalidate();
@@ -6326,6 +6379,7 @@ impl App {
         self.hover = hover;
         self.hover_rect = rect;
         self.hint = hint;
+        self.hover_since = self.hover.as_ref().map(|a| (a.clone(), crate::anim::now()));
         changed
     }
 
@@ -6446,6 +6500,8 @@ impl App {
         self.state.overlay_on = self.state.surface;
         self.invalidate();
         self.hold = None;
+        self.hover_since = None;
+        self.tooltip_on = false;
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
         // A press stops the views easing where they are drawn; a scroll bar's arrow steps on from where its ease is
@@ -23316,6 +23372,51 @@ mod tests {
         let empty = second(&mut app, &mut c, "Short");
         let long = "Click: plugin window, Shift+click: rename, right-click: channel menu, drag: move the channel to another row";
         assert_ne!(second(&mut app, &mut c, long), empty, "the rest goes on the second line");
+    }
+
+    /// A hover tooltip appears beside the cursor after the cursor rests on a control, and goes when the cursor moves
+    /// off or the button is pressed.
+    #[test]
+    fn hover_tooltip_waits_then_shows_and_hides() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        crate::anim::set_clock(true);
+        app.tick();
+        frame(&mut app, &mut c, None);
+        let initial = c.pixmap.clone();
+        let r = hit_rect(&app, &Action::Play);
+        app.mouse_move(r.cx(), r.cy());
+        frame(&mut app, &mut c, None);
+        let hovered = c.pixmap.clone();
+        assert!(!app.tooltip_on, "no tooltip at once");
+        crate::anim::advance(400);
+        app.tick();
+        assert!(!app.tooltip_on, "still resting");
+        frame(&mut app, &mut c, None);
+        crate::anim::advance(200);
+        app.tick();
+        assert!(app.tooltip_on, "after the delay");
+        frame(&mut app, &mut c, None);
+        let changed = c.pixmap.data().iter().zip(hovered.data()).filter(|(a, b)| a != b).count();
+        assert!(changed > 200, "the bubble is drawn: {changed} pixels");
+        let (bx, by) = ((r.cx() + 20.0) as u32, (r.cy() + 26.0) as u32);
+        let tip_px = c.pixmap.pixel(bx, by);
+        assert_ne!(tip_px, hovered.pixel(bx, by), "the bubble covers that pixel");
+        // Moving off hides it.
+        app.mouse_move(1900.0, 1070.0);
+        frame(&mut app, &mut c, None);
+        assert!(!app.tooltip_on);
+        assert_eq!(c.pixmap.pixel(bx, by), initial.pixel(bx, by), "the bubble is gone");
+        // A press hides it too.
+        app.mouse_move(r.cx(), r.cy());
+        crate::anim::advance(600);
+        app.tick();
+        assert!(app.tooltip_on);
+        frame(&mut app, &mut c, None);
+        app.mouse_down();
+        assert!(!app.tooltip_on, "a press hides it");
+        app.mouse_up();
+        crate::anim::set_clock(false);
     }
 
     /// The channel rack and time signatures (spec: ui/channel-rack.md §23, FL's numbers): the lit steps, the Auto
