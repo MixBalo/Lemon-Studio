@@ -41,10 +41,7 @@ const NAMES: [&str; 7] = ["PAN", "VEL", "REL", "MOD X", "MOD Y", "PITCH", "REPEA
 const KNOB_X: [f32; 7] = [37.0, 71.0, 105.0, 142.0, 176.0, 218.0, 260.0];
 
 /// The 16 colour groups' swatches, group 0 first (§3: numbered down the columns).
-pub const SWATCHES: [u32; 16] = [
-    0x9ed1a5, 0x9fd3ba, 0xa1d6d0, 0xa3cad8, 0xa5b8db, 0xa8a7de, 0xbca7de, 0xd1a7de, 0xdda7d6, 0xdba5c0, 0xd9a3a9,
-    0xd6afa2, 0xd4c1a0, 0xd1d29e, 0xbdd19e, 0xa9d19d,
-];
+pub use crate::note_colours::SWATCHES;
 
 /// The colour tab (§2).
 fn tab_rect(win: Rect) -> Rect {
@@ -138,7 +135,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let tab = tab_rect(win);
         let c = n.colour();
         let hov = ui.hit(tab, Action::NoteProps(Act::ColourGrid), "Color group / MIDI channel");
-        ui.c.fill_rect(tab, t.s(SWATCHES[usize::from(c)]));
+        ui.c.fill_rect(tab, crate::note_colours::swatch(s, c));
         if hov {
             ui.c.stroke_rrect(tab.inset(0.5), 0.0, 1.0, t.tx(0xffffff));
         }
@@ -187,7 +184,7 @@ fn paint_grid(ui: &mut Ui, s: &State, win: Rect) {
         let (col, row) = (f32::from(c / 4), f32::from(c % 4));
         let r = Rect::new(g.x + 1.0 + col * 40.75, g.y + 1.0 + row * 40.75, 39.75, 39.75);
         let hov = ui.hit(r, Action::NoteProps(Act::Colour(c)), format!("Color group / MIDI channel {}", c + 1));
-        ui.c.fill_rect(r, t.s(SWATCHES[usize::from(c)]));
+        ui.c.fill_rect(r, crate::note_colours::swatch(s, c));
         if c == cur || hov {
             ui.c.stroke_rrect(r.inset(1.0), 0.0, 2.0, Color::rgb(0xffffff));
         }
