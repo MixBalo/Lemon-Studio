@@ -14,6 +14,145 @@ use crate::playlist::{arr_edit, arr_mut, clips, source_kind, PickKind};
 /// The undo steps' names (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
 pub const PITCH_STEP: &str = "Pitch clips";
 pub const REVERSE_STEP: &str = "Reverse clips";
+pub const PAN_STEP: &str = "Pan clips";
+pub const RESET_STEP: &str = "Reset clip properties";
+
+/// The Clip properties window's controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    /// Pitch one semitone down (`-1`) or up (`1`).
+    Pitch(i32),
+    /// Fine pitch one cent down (`-1`) or up (`1`).
+    Fine(i32),
+    /// Pan 5 % left (`-1`) or right (`1`).
+    Pan(i32),
+    Reverse,
+    Reset,
+}
+
+/// The Clip properties window's place and the clip it edits (by its stable id).
+#[derive(Debug, Clone, Default)]
+pub struct ClipPropsUi {
+    /// Top-left corner (logical px).
+    pub pos: (f32, f32),
+    pub placed: bool,
+    clip: Option<os_model::Id>,
+}
+
+impl ClipPropsUi {
+    pub fn is_open(&self) -> bool {
+        self.clip.is_some()
+    }
+}
+
+/// The audio clip the Clip properties window edits (its index in the current arrangement), if it is still there.
+pub fn target(s: &State) -> Option<usize> {
+    let id = s.clip_props.clip?;
+    clips(&s.session).iter().position(|c| c.id.0 == id.0 && is_audio(s, c))
+}
+
+/// The clip the window edits, copied.
+pub fn shown(s: &State) -> Option<Clip> {
+    target(s).and_then(|i| clips(&s.session).get(i).copied())
+}
+
+/// Opens the Clip properties window on audio clip `i` (§1). False when it is not an audio clip.
+pub fn open(s: &mut State, i: usize) -> bool {
+    if !clips(&s.session).get(i).is_some_and(|c| is_audio(s, c)) {
+        return false;
+    }
+    os_session::control::settle_in(&mut s.session);
+    let Some(id) = clips(&s.session).get(i).filter(|c| is_audio(s, c)).map(|c| c.id) else { return false };
+    s.clip_props.clip = Some(id);
+    true
+}
+
+/// Closes the window without changing anything.
+pub fn close(s: &mut State) {
+    s.clip_props.clip = None;
+}
+
+/// Run on the app's tick: the clip went (deleted, undone, another arrangement shown) or stopped being an audio clip;
+/// the window closes.
+pub fn follow(s: &mut State) -> bool {
+    let gone = s.clip_props.clip.is_some() && target(s).is_none();
+    if gone {
+        close(s);
+        s.hide(crate::app::Win::ClipProps);
+    }
+    gone
+}
+
+/// Steps the pan of clips `idx` by `delta` (clamped to −1..1), one undo step when one changes.
+pub fn pan_step(s: &mut State, idx: &[usize], delta: f32) -> bool {
+    set_pans(s, idx, |c| c.clip_pan() + delta)
+}
+
+/// Sets the pan of clips `idx` to `to` (clamped to −1..1), one undo step when one changes.
+pub fn set_pan(s: &mut State, idx: &[usize], to: f32) -> bool {
+    set_pans(s, idx, |_| to)
+}
+
+fn set_pans(s: &mut State, idx: &[usize], to: impl Fn(&Clip) -> f32) -> bool {
+    let all = clips(&s.session);
+    let changes: Vec<(usize, Clip)> = idx
+        .iter()
+        .filter_map(|&i| {
+            let c = *all.get(i)?;
+            let mut n = c;
+            n.set_clip_pan(to(&c));
+            (n != c).then_some((i, n))
+        })
+        .collect();
+    if changes.is_empty() {
+        return false;
+    }
+    arr_edit(s, PAN_STEP, |s| {
+        let arr = arr_mut(&mut s.session);
+        for (i, n) in changes {
+            if let Some(c) = arr.clips.get_mut(i) {
+                c.props = n.props;
+            }
+        }
+    });
+    true
+}
+
+/// Resets the clip's own pitch, pan and reverse, one undo step when one changes.
+pub fn reset(s: &mut State, i: usize) -> bool {
+    let Some(c) = clips(&s.session).get(i).copied() else { return false };
+    if c.props == Default::default() {
+        return false;
+    }
+    arr_edit(s, RESET_STEP, |s| {
+        if let Some(c) = arr_mut(&mut s.session).clips.get_mut(i) {
+            c.props = Default::default();
+        }
+    });
+    true
+}
+
+/// A control of the Clip properties window.
+pub fn act(s: &mut State, a: Act) {
+    let Some(i) = target(s) else { return };
+    match a {
+        Act::Pitch(d) => {
+            pitch(s, &[i], d);
+        }
+        Act::Fine(d) => {
+            pitch_cents(s, &[i], d);
+        }
+        Act::Pan(d) => {
+            pan_step(s, &[i], d as f32 * 0.05);
+        }
+        Act::Reverse => {
+            reverse(s, &[i]);
+        }
+        Act::Reset => {
+            reset(s, i);
+        }
+    }
+}
 
 /// The selected clips that are audio clips (the keys and the Edit menu's entries act on them only, §1).
 pub fn selected_audio(s: &State) -> Vec<usize> {
@@ -460,6 +599,51 @@ mod tests {
         assert_eq!(c.props, Default::default());
         let made = a.state.session.project.channels.last().unwrap().sample_path.clone().unwrap();
         let _ = (std::fs::remove_file(&wav), std::fs::remove_file(&made));
+    }
+
+    /// The Clip properties window edits the clip's pitch, fine pitch, pan and reverse, each one undo step; Reset
+    /// puts them all back in one step; closing hides the window and a deleted clip closes it on the next tick.
+    #[test]
+    fn clip_properties_window_edits_and_resets() {
+        use crate::app::{Action, Win};
+        let Ok(mut c) = os_ui::Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = app();
+        app.open_clip_props(0);
+        assert!(app.state.shown(Win::ClipProps));
+        app.invalidate();
+        app.paint(&mut c, None);
+        let hit = |app: &mut App, c: &mut os_ui::Canvas, a: Action| {
+            let r = app.hits.iter().rev().find(|h| h.action == a).unwrap_or_else(|| panic!("no hit for {a:?}")).rect;
+            app.mouse_move(r.cx(), r.cy());
+            app.mouse_down();
+            app.mouse_up();
+            app.invalidate();
+            app.paint(c, None);
+        };
+        hit(&mut app, &mut c, Action::ClipProp(Act::Pitch(1)));
+        hit(&mut app, &mut c, Action::ClipProp(Act::Pitch(1)));
+        assert_eq!(clips(&app.state.session)[0].pitch_semitones(), 2);
+        hit(&mut app, &mut c, Action::ClipProp(Act::Fine(1)));
+        assert_eq!(clips(&app.state.session)[0].props.cents, 1);
+        hit(&mut app, &mut c, Action::ClipProp(Act::Pan(1)));
+        hit(&mut app, &mut c, Action::ClipProp(Act::Pan(1)));
+        assert!((clips(&app.state.session)[0].clip_pan() - 0.10).abs() < 1e-5);
+        hit(&mut app, &mut c, Action::ClipProp(Act::Reverse));
+        assert!(clips(&app.state.session)[0].reversed());
+        let before = clips(&app.state.session)[0].props;
+        hit(&mut app, &mut c, Action::ClipProp(Act::Reset));
+        assert_eq!(clips(&app.state.session)[0].props, Default::default());
+        assert_eq!(app.state.session.history.newest_done(), Some(RESET_STEP));
+        assert!(crate::history_ui::undo(&mut app.state).is_some());
+        assert_eq!(clips(&app.state.session)[0].props, before, "one step for Reset");
+        // Close and follow: the window hides; a clip that goes closes it on the tick.
+        app.act(Action::CloseWin(Win::ClipProps));
+        assert!(!app.state.shown(Win::ClipProps) && !app.state.clip_props.is_open());
+        app.open_clip_props(0);
+        let at = target(&app.state).expect("the window's clip");
+        arr_mut(&mut app.state.session).clips.remove(at);
+        app.tick();
+        assert!(!app.state.shown(Win::ClipProps) && !app.state.clip_props.is_open());
     }
 
     /// The title's pitch: whole semitones signed, cents as one decimal, nothing at 0.

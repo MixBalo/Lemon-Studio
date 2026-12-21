@@ -452,6 +452,8 @@ pub enum Cmd {
     ClipReverse(usize),
     /// The clip menu's Reset pitch.
     ClipResetPitch(usize),
+    /// The audio clip menu's Clip properties... (spec: ui/playlist-clip-properties.md §1).
+    ClipProps(usize),
     /// A fade, tension or gain handle's menu entry (spec: ui/playlist-fades-gain.md).
     Handle(usize, crate::clip_handles::HCmd),
     /// Edit ▸ Automatic crossfades (spec: ui/playlist-fades-gain.md §3).
@@ -2730,7 +2732,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         // Double-clicking an audio clip opens its channel's sampler and selects that channel in the rack (§9); a
         // pattern clip makes its pattern the current one and opens the piano roll (§2b, as FL does). Which modifier
         // opens what on an audio clip is General ▸ Input ▸ Manage shortcuts' (`crate::shortcuts::clip_double_click`):
-        // Show clip properties does nothing yet (no clip properties window); with neither row's modifier (a row set to
+        // Show clip properties opens the Clip properties window; with neither row's modifier (a row set to
         // "(disabled)"), the second click is a plain one.
         if !right && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
             let audio = audio_clip_row(&s.session, &c);
@@ -2755,6 +2757,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
                             s.rack.select_only(row);
                             s.session.pending_open = Some(row);
                             app.focus_channel(row);
+                        } else if opens == Some(Some(crate::shortcuts::ClipOpen::Properties)) {
+                            app.open_clip_props(ci);
                         }
                     } else if let Some(row) = auto {
                         // Not a hosted plugin: its window is the channel window, opened now.
@@ -3872,6 +3876,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
     // Commands that need the whole app.
     match cmd {
         Cmd::Browser(b) => return app.browser_cmd(b),
+        Cmd::ClipProps(i) => {
+            app.open_clip_props(i);
+            return None;
+        }
         // A handle's Type in value...: the box where its menu was (spec: ui/playlist-fades-gain.md §2).
         Cmd::Handle(i, crate::clip_handles::HCmd::TypeIn(h)) => {
             let at = was.as_ref().map_or(app.mouse, |p| (p.x, p.y));
@@ -4471,6 +4479,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::clip_props::reset_pitch(s, &idx);
             None
         }
+        Cmd::ClipProps(_) => None,
         Cmd::Handle(i, c) => crate::clip_handles::run(s, i, c),
         Cmd::AutoCrossfades => {
             let on = !s.session.project.auto_crossfades.unwrap_or(false);
@@ -5555,6 +5564,7 @@ pub fn clip_menu(s: &crate::session::Session, i: usize, x: f32, y: f32) -> Popup
         PickKind::Audio => {
             items.push(PItem::new("Make unique", Cmd::ClipUnique(i)));
             items.push(PItem::new("Make unique as sample", Cmd::ClipUniqueSample(i)));
+            items.push(PItem::new("Clip properties...", Cmd::ClipProps(i)));
             items.extend(crate::clip_props::menu_items(&c, i));
             items.extend(crate::clip_chop::menu_items(s, i));
             items.push(crate::auto_targets::automate_item(i));
