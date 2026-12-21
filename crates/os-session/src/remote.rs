@@ -329,6 +329,9 @@ pub struct LinkBox {
     /// Internal controller ▸ Link assignment: the automation clip (its channel index) Accept makes the control one of
     /// the targets of, instead of a MIDI link (spec: ui/automation-targets.md §4).
     pub internal: Option<u16>,
+    /// Internal controller ▸ a controller plugin's output, as (mixer track, slot, output): Accept makes a controller
+    /// link from it to the control, instead of a MIDI link (spec: ui/automation-targets.md §4).
+    pub controller: Option<(u16, u8, u16)>,
 }
 
 impl LinkBox {
@@ -348,6 +351,7 @@ impl LinkBox {
             conflicts: true,
             all: Vec::new(),
             internal: None,
+            controller: None,
         };
         // An existing link opens with its settings.
         if let Some(l) = link_of(st, target) {
@@ -384,6 +388,7 @@ impl LinkBox {
             conflicts: true,
             all: Vec::new(),
             internal: None,
+            controller: None,
         }
     }
 

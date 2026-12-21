@@ -16,6 +16,8 @@ use crate::playlist::{Cmd, PItem};
 
 /// The undo step of a change to a clip's targets.
 pub const TARGETS: &str = "Automation clip targets";
+/// The undo step of a change to the project's internal controller links.
+pub const CONTROLLER_LINKS: &str = "Controller links";
 /// The Target links part of a clip window: its height.
 pub const LINKS_H: f32 = 116.0;
 const ROW_H: f32 = 18.0;
@@ -119,6 +121,169 @@ pub fn next_internal(s: &State, cur: Option<u16>) -> Option<u16> {
         None => all.first().copied(),
         Some(i) => all.get(i + 1).copied(),
     }
+}
+
+/// A controller plugin's output that can drive a control: its mixer track and slot, and its output number (0..n).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ControllerOut {
+    pub track: u16,
+    pub slot: u8,
+    pub output: u16,
+}
+
+/// How many outputs a controller plugin has, by the plugin name a project stores or shows (`None`: not a controller).
+fn controller_outputs(name: &str) -> Option<usize> {
+    let name = crate::plugins::slot_label(name);
+    if name.eq_ignore_ascii_case(crate::plugins::LEMON_PEAK_CONTROLLER) {
+        Some(os_engine::effects::peak_ctrl::OUTPUTS)
+    } else if name.eq_ignore_ascii_case(crate::plugins::LEMON_FORMULA_CONTROLLER) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// The controller plugins' outputs in the project's mixer slots, in track and slot order, output by output.
+pub fn controllers(s: &State) -> Vec<ControllerOut> {
+    let mut out = Vec::new();
+    for track in &s.session.project.mixer {
+        for (k, slot) in track.slots.iter().enumerate() {
+            let Some(plugin) = slot else { continue };
+            let Some(n) = controller_outputs(&plugin.name) else { continue };
+            for output in 0..n {
+                out.push(ControllerOut { track: track.index, slot: k as u8, output: output as u16 });
+            }
+        }
+    }
+    out
+}
+
+/// Whether the Internal controller group is shown: the project has an automation clip or a controller output.
+pub fn any_internal(s: &State) -> bool {
+    !clips(s).is_empty() || !controllers(s).is_empty()
+}
+
+/// The name of a controller output for the Internal controller box and messages.
+pub fn controller_label(s: &State, c: ControllerOut) -> String {
+    let plugin = s
+        .session
+        .project
+        .mixer
+        .iter()
+        .find(|m| m.index == c.track)
+        .and_then(|m| m.slots.get(usize::from(c.slot))?.as_ref())
+        .map(|p| crate::plugins::slot_label(&p.name).to_string())
+        .unwrap_or_else(|| "Controller".into());
+    let output = if controller_outputs(&plugin).is_some_and(|n| n == os_engine::effects::peak_ctrl::OUTPUTS) {
+        os_engine::effects::peak_ctrl::OUTPUT_NAMES.get(usize::from(c.output)).copied().unwrap_or("Output")
+    } else {
+        "Output"
+    };
+    format!("{plugin} (Mixer {}, slot {}) - {output}", c.track + 1, c.slot + 1)
+}
+
+/// The Internal controller box's text: the chosen clip or controller output, or "(none)".
+pub fn internal_label(s: &State, b: &crate::remote::LinkBox) -> String {
+    if let Some((track, slot, output)) = b.controller {
+        controller_label(s, ControllerOut { track, slot, output })
+    } else {
+        internal_name(s, b.internal)
+    }
+}
+
+/// Cycles the Internal controller choice: the automation clips, then the controller outputs, then none again.
+pub fn cycle_internal(s: &mut State) {
+    let clips = clips(s);
+    let ctrls = controllers(s);
+    let Some(b) = s.link_box.as_mut() else { return };
+    let tuple = |x: ControllerOut| (x.track, x.slot, x.output);
+    if let Some(c) = b.controller {
+        let pos = ctrls.iter().position(|&x| tuple(x) == c);
+        b.controller = pos.and_then(|p| ctrls.get(p + 1).copied()).map(tuple);
+        return;
+    }
+    if let Some(ch) = b.internal {
+        let next = clips.iter().position(|&x| x == ch).and_then(|p| clips.get(p + 1).copied());
+        if let Some(next) = next {
+            b.internal = Some(next);
+        } else {
+            b.internal = None;
+            b.controller = ctrls.first().copied().map(tuple);
+        }
+        return;
+    }
+    if let Some(&ch) = clips.first() {
+        b.internal = Some(ch);
+    } else {
+        b.controller = ctrls.first().copied().map(tuple);
+    }
+}
+
+/// Accept with a controller output chosen (§4): a controller link from that output to the control is made. With
+/// Remove conflicts (`conflicts`) the control leaves every other controller link, automation clip's targets and its
+/// MIDI link, all in one undo step. The message.
+pub fn accept_controller(app: &mut App, t: crate::typein::Target, c: ControllerOut, conflicts: bool) -> String {
+    let Some(tgt) = auto_id(app, t) else { return "This control can't be driven by a controller".into() };
+    let s = &mut app.state;
+    let Some(place) = s.session.project.mixer.iter().find(|m| m.index == c.track).and_then(|m| m.slots.get(usize::from(c.slot))?.as_ref()) else {
+        return "That controller is gone".into();
+    };
+    if controller_outputs(&place.name).is_none_or(|n| usize::from(c.output) >= n) {
+        return "That controller output is gone".into();
+    }
+    let source = 0x7000u16.wrapping_add(c.track.wrapping_mul(64)).wrapping_add(u16::from(c.slot));
+    let before = s.session.project.controller_links.clone();
+    let already = before.iter().any(|l| l.source() == source && l.output() == c.output && l.target() == tgt);
+    let mut links = before.clone();
+    let mut commands = Vec::new();
+    if conflicts {
+        links.retain(|l| l.target() != tgt);
+        for ch in clips(s) {
+            let mut list = targets(s, ch);
+            if list.contains(&tgt) {
+                list.retain(|&x| x != tgt);
+                if let Some(k) = s.session.project.channel(ch) {
+                    commands.push(Command::SetTargets { channel: k.id.0, targets: list });
+                }
+            }
+        }
+        let st = &s.session.settings;
+        let midi = crate::remote::links(st);
+        if midi.iter().any(|l| l.target == t) {
+            crate::remote::set_links(st, &midi.into_iter().filter(|l| l.target != t).collect::<Vec<_>>());
+        }
+    }
+    if !already {
+        links.push(os_model::ControllerLink::new(source, c.output, tgt));
+    }
+    let links_changed = links != before;
+    if !links_changed && commands.is_empty() {
+        return if already {
+            format!("{} is already driven by this controller", crate::init_ui::name(s, tgt))
+        } else {
+            "Nothing changed".into()
+        };
+    }
+    let undo = if commands.is_empty() {
+        Vec::new()
+    } else {
+        match crate::control_ui::run(s, commands) {
+            Ok((_, undo)) => undo,
+            Err(e) => return e,
+        }
+    };
+    if links_changed {
+        s.session.project.get_mut().controller_links = links;
+    }
+    s.session.dirty = true;
+    let snap = if undo.is_empty() {
+        crate::history::Snap::ControllerLinks(before)
+    } else {
+        crate::history::Snap::Several(vec![crate::history::Snap::ControllerLinks(before), crate::history::Snap::Commands(undo)])
+    };
+    crate::history::record(&mut s.session, CONTROLLER_LINKS, snap);
+    crate::history::done_with(&mut s.session);
+    format!("Linked {} to controller \"{}\"", crate::init_ui::name(s, tgt), controller_label(s, c))
 }
 
 /// The automation target of a control the Remote control settings box links.
@@ -583,6 +748,88 @@ mod tests {
         assert_eq!(a.state.session.history.at(), steps + 1, "one step");
         crate::history_ui::undo(&mut a.state);
         assert!(targets(&a.state, two).contains(&pan), "undone together");
+    }
+
+    /// spec: ui/automation-targets.md §4: the Internal controller group also lists the project's controller plugin
+    /// outputs; Accept makes a controller link from the chosen output to the control, one undo step.
+    #[test]
+    fn internal_controller_links_a_controller_output() {
+        use crate::remote::{RAct, RCmd};
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let (mut a, _i) = app(&mut c);
+        a.state.session.project.get_mut().mixer[1].slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Peak Controller".into(), state: vec![] });
+        let outs = controllers(&a.state);
+        assert_eq!(
+            outs,
+            vec![
+                ControllerOut { track: 1, slot: 0, output: 0 },
+                ControllerOut { track: 1, slot: 0, output: 1 },
+                ControllerOut { track: 1, slot: 0, output: 2 },
+            ]
+        );
+        let knob = crate::typein::Target::Knob(KnobId::ChanPan(0));
+        a.remote_cmd(RCmd::Link(knob));
+        let b = a.state.link_box.as_ref().unwrap();
+        assert!(crate::views::remote_box::internal_shown(&a.state, b), "shown with controller outputs");
+        a.invalidate();
+        a.paint(&mut c, None);
+        assert!(a.hits.iter().any(|h| h.action == Action::Remote(RAct::Internal)), "the Internal controller box is drawn");
+        a.link_box_act(RAct::Internal);
+        assert_eq!(a.state.link_box.as_ref().unwrap().controller, Some((1, 0, 0)));
+        a.link_box_act(RAct::Internal);
+        assert_eq!(a.state.link_box.as_ref().unwrap().controller, Some((1, 0, 1)));
+        let b = a.state.link_box.as_ref().unwrap();
+        assert!(internal_label(&a.state, b).contains("Peak"), "{}", internal_label(&a.state, b));
+        a.link_box_act(RAct::Accept);
+        assert!(a.state.link_box.is_none());
+        let first = a.state.session.project.channels[0].index;
+        let want = target::channel(first, target::CHANNEL_PAN);
+        let links = a.state.session.project.controller_links.clone();
+        assert_eq!(links.len(), 1);
+        assert_eq!((links[0].source(), links[0].output(), links[0].target()), (0x7000 + 64, 1, want));
+        assert_eq!(a.state.session.history.newest_done(), Some(CONTROLLER_LINKS));
+        assert!(crate::history_ui::undo(&mut a.state).is_some());
+        assert!(a.state.session.project.controller_links.is_empty());
+        assert!(crate::history_ui::redo(&mut a.state).is_some());
+        assert_eq!(a.state.session.project.controller_links, links);
+    }
+
+    /// spec: ui/automation-targets.md §4: Remove conflicts leaves every other controller link and automation clip
+    /// targeting the control, in the same undo step as the new link.
+    #[test]
+    fn internal_controller_remove_conflicts() {
+        use crate::remote::{RAct, RCmd};
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let (mut a, i) = app(&mut c);
+        a.state.session.project.get_mut().mixer[1].slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Peak Controller".into(), state: vec![] });
+        a.state.session.project.get_mut().mixer[2].slots[0] =
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Formula Controller".into(), state: vec![] });
+        let first = a.state.session.project.channels[0].index;
+        let want = target::channel(first, target::CHANNEL_PAN);
+        let other = os_model::ControllerLink::new(0x7000 + 2 * 64, 0, want);
+        a.state.session.project.get_mut().controller_links = vec![other.clone()];
+        pl::run(&mut a, Cmd::ClipAutomate(i, false));
+        let clip = a.state.session.project.channels.last().unwrap().index;
+        assert_eq!(link(&mut a.state, clip, want), None);
+        let knob = crate::typein::Target::Knob(KnobId::ChanPan(0));
+        a.remote_cmd(RCmd::Link(knob));
+        // Cycle: the clip, then the Peak outputs, then the Formula output.
+        for _ in 0..3 {
+            a.link_box_act(RAct::Internal);
+        }
+        assert_eq!(a.state.link_box.as_ref().unwrap().controller, Some((1, 0, 1)));
+        let steps = a.state.session.history.at();
+        a.link_box_act(RAct::Accept);
+        let links = a.state.session.project.controller_links.clone();
+        assert_eq!(links.len(), 1);
+        assert_eq!((links[0].source(), links[0].output(), links[0].target()), (0x7000 + 64, 1, want));
+        assert!(!targets(&a.state, clip).contains(&want), "it leaves the automation clip");
+        assert_eq!(a.state.session.history.at(), steps + 1, "one step");
+        crate::history_ui::undo(&mut a.state);
+        assert_eq!(a.state.session.project.controller_links, vec![other]);
+        assert!(targets(&a.state, clip).contains(&want), "undone together");
     }
 
     /// The Remote control settings box opened at the bottom right stays on the screen with its Internal controller
