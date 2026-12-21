@@ -64,11 +64,15 @@ editor). The full, item-by-item roadmap lives on the
 
 ## 🚧 Piano roll
 
-- Not yet: the ▸ options menu and Paint and add (greyed on the toolbar); note colours (the tab is greyed); toggles for
-  slide and portamento notes (an opt-in hold gesture makes them); Riff machine, Articulate and scripts; selecting by
-  note group; a sound for the Release lane (the engine reads no release velocity)
+- Not yet: the ▸ options menu and Paint and add (greyed on the toolbar); Riff machine, Articulate and scripts; selecting
+  by note group; a sound for the Release lane (the engine reads no release velocity)
 - Note properties (a double-click on a note: its levels, slide and portamento, colour, start and length; several notes:
   level offsets), Scale highlighting and Snap to scale, and the chord stamp
+- Note colours: the colour tab opens the sixteen colour groups, sets the colour of new notes and its palette closes on
+  a pick; notes draw in their group's colour (the theme's `NoteColor0..15` when it gives them), shifted notes keep
+  theirs, and Shift+C selects the current group's notes
+- Slide and portamento toggles for new notes are on the colour tab (S and O with the typing keyboard off); a click-and-
+  hold on a new note cycles its type
 - All eight tools, with velocity and event lanes
 - Quantize (FL's templates and Snap grids, sensitivity, four duration modes, levels), chop (FL's patterns, tied rows, levels, groups), glue, legato, strum,
   arpeggiate, flam, claw machine (trash, stretch, time distribution), flip, scale levels, limit (key / scale, range,
@@ -84,7 +88,14 @@ editor). The full, item-by-item roadmap lives on the
 
 ## 🚧 Song arrangement
 
-- Not yet: a clip properties window (per-clip pan is played but has no editor yet) and merging audio clips
+- Not yet: merging audio clips beyond adjacent slices of one sample, and merging clips with different own pitch, pan,
+  reverse or fades (the design is in [after-the-alpha.md](after-the-alpha.md) §4)
+- An audio clip's Clip properties window (Alt+double-click, or the clip menu's Clip properties...): its own pitch in
+  semitones and cents, pan in 5% steps, reverse and Reset, each control one undo step; the window closes when its clip
+  goes or another arrangement is shown
+- Edit ▸ Merge audio clips: selected audio clips that are adjacent in time and in the sample, on one track, with the
+  same settings, become one clip, one undo step. An audio clip's Chop into ▸ Bar / Beat / Beat Random / Regions is in
+  its clip menu
 - An automation clip's Make unique copies its automation channel (curve and targets) and points the clip at the copy
 - Playlist with pattern, audio and automation clips
 - The playlist's bars, ruler and Bar snap follow the project's time signature; a time signature marker starts bars of
@@ -531,8 +542,10 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Peak Controller: a project's Fruity Peak Controller slots open as Lemon Peak Controller (VST3 and CLAP, Pith editor)
   and save back unchanged; their controller links (kept byte for byte, formulas included) drive mixer volumes, pans,
   sends and plugin parameters one tick late, as in the original, within the fader's resolution of FL Studio 2026's
-  exports (93 cases). The link's smoothing is approximated; links can't be made or edited in the app yet, and the
-  links of rack controllers (Envelope and Keyboard Controllers, Control Surface) are kept but not played
+  exports (93 cases). The link's smoothing is approximated; the Remote control box's Internal controller lists the
+  project's Peak and Formula Controller outputs and makes a link from one to the control (Remove conflicts clears the
+  control's other links, one undo step). The links of rack controllers (Envelope and Keyboard Controllers, Control
+  Surface) are kept but not played
 - Drum sampler: a project's FPC channels open as Lemon Drum Sampler (VST3 and CLAP, Pith editor with the 4×4 pad
   grid, banks A and B, the chosen pad's and layer's key, cut groups, volume, pan and tune) with their pads and
   samples, and save back unchanged. It is in the generator list too. Pads play their layers by velocity through
@@ -646,8 +659,9 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Several formats at once: WAV (16 or 24-bit, 32-bit float), FLAC (16 or 24-bit, levels 0-8), MP3 and OGG Vorbis
   (64-320 kbps)
 - Sample rate (the device's, or 44.1-192 kHz by resampling the mix), stereo or mono (merged, left, right),
-  interpolation from 2-point linear to 512-point sinc (for the engine's own voices and the converter after the mix; Lemon
-  Sampler channels keep their own), triangular dither on integer formats, plugins' HQ mode
+  interpolation from 2-point linear to 512-point sinc (for the engine's own voices, the converter after the mix and
+  Lemon Sampler channels, which take the export's points through the hostlink), triangular dither on integer formats,
+  plugins' HQ mode
 - Split mixer tracks into a stems folder (WAV and FLAC), with or without the master; insert and master effects can be
   left out
 - WAV files can carry markers, loop points, note markers and the tempo (`cue `, `smpl`, `acid` chunks)
@@ -799,6 +813,8 @@ ASIO is a registered trademark of Steinberg Media Technologies GmbH.
 - Lemon Studio's own plugin editors are drawn in the Lemon design only, whatever design the app shows
 - Smooth scrolling: the wheel and the scroll bars' arrows ease the editors' views (General settings ▸ Display ▸
   Smoothing, and Animation refresh rate for how often animations redraw)
+- Hover tooltips: after the cursor rests on a control for half a second, a bubble beside it names the control and shows
+  its value or hint; moving, pressing or a menu hides it. The floating hint bar is separate (Toolbars ▸ Hint bar)
 
 ## 🚧 Settings
 

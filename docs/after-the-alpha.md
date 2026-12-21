@@ -5,7 +5,9 @@ to build in one change without halving them. Each has the code that would change
 now, and an estimate. The estimate is for one developer who knows the tree, working the way the rest of the project
 does (a small commit per behaviour, a test with it, `cargo test --workspace` green before the next).
 
-Measured on `automation-recording-gaps`, 2026-12-18.
+Measured on `automation-recording-gaps`, 2026-12-21. Done since the first list: export resampling reaches Lemon
+Sampler channels through a hostlink message (commit `aa0aa5b5`, test `the_export_resampling_choice_reaches_lemon_sampler`),
+so its design is no longer here.
 
 ## 1. Release velocity (the piano roll's Release lane)
 
@@ -86,29 +88,63 @@ gate/shift 1; tracking 2–3 including the FL comparison. The unknowns are the o
 time shift and tracking — the specs describe them as pages, but the audit that produced `docs/status.md` did not
 measure them, so expect a measurement pass against FL exports first (1–2 days of the total).
 
-## 3. Export resampling for Lemon Sampler channels
+## 3. Browser tags
 
-**Today.** The Export form's interpolation (`POINTS`, 2 to 512) reaches `Engine::set_interpolation`, which sets
-`Engine::sinc_w` for the engine's own sampler voices. A hosted Lemon Sampler resamples with its own
-`os_dsp::resample` at `Quality::Exact` offline (`plugins/lemon-sampler/src/lib.rs:820`) and `Quality::Table` live.
-`docs/status.md` already says so: "for the engine's own voices and the converter after the mix; Lemon Sampler
-channels keep their own".
+**Today.** The browser's footer draws a greyed TAGS button (`crates/os-app/src/views/browser.rs`, the `ui.off` and
+`ui.veil` pair), the options menu's "Load plugin tags" is a dead row (`crates/os-app/src/browser.rs`,
+`dead("Load plugin tags", view::OPT_TAGS)`), and a test asserts neither is live. Rows carry files, folders, plugins
+and project children; Favorites, the plugin database and find already work, but nothing groups rows by a tag and no
+file stores one.
 
-**Design.** Two options, and the choice is a product decision, not a technical one:
+**Design.** Tags are browser metadata, not project data, so they belong beside Favorites in the user folder
+(`browser_tags.json`, keyed by the resolved path or plugin identity, like `browser.rs`'s Favorites). The UI fits the
+existing browser:
 
-1. **Leave it** and keep the doc as it is (it is accurate). The original's export interpolation is a global render
-   setting, but its sampler is the engine's sampler, so "every voice" is what FL does; Lemon Studio's Lemon Sampler
-   is a separate plugin and behaves as one.
-2. **Pass it through**: add a host→plugin call (a new `os-hostlink` command, or a `Plugin` method) that sets the
-   resampler's width for an offline render, have `Plugins::set_offline` carry the export's `points`, and make
-   `os_dsp::resample::Quality` take a width instead of the two fixed presets. Then `Quality::Exact` becomes
-   "Exact at N points". This touches `os-dsp` (the resampler's public shape), `lemon-sampler`, the other Lemon
-   instruments that resample, and the hostlink protocol (a version bump).
+1. A tag list behind the footer's TAGS button: every tag and the count of matching rows, with an "all" row. A row
+   menu entry adds or removes tags on the selected files/plugins; a small editor suggests existing tags and accepts a
+   new one.
+2. Filtering: a selected tag shows only its rows in the current tab and folder scope. Ctrl-clicking another tag
+   narrows the result (AND); a plain click replaces the filter. The footer shows the active tag's name and a × that
+   clears it.
+3. Search: `tag:drums` and `tag:"bass loop"` in the existing find box, combined with the current name/path search.
+   Tags are shown after the row name when a tag filter or the search uses them.
+4. "Load plugin tags" (when it is on): read tags from the original's plugin database files, when their location and
+   format are measured first. Until then it stays greyed. The "New" folder is a separate browser section and can
+   reuse the same file watching the index already does.
 
-**Estimate.** Option 2: 4–6 days, most of it in `os-dsp` and the plugin-side tests, plus a compatibility story for
-the hostlink version. Option 1: zero. Recommended: option 1 for the alpha, option 2 when someone asks for it.
+Code: a new `crates/os-app/src/browser_tags.rs` for the store and matching, `browser.rs` for options, row menus and
+search, `views/browser.rs` for the footer, tag list and row suffix, and `browser_index.rs` for the "New" rows. Tests:
+saving and loading tags, filtering a tab, AND of two tags, `tag:` search, and the plugin-tags option staying greyed
+without the interop.
 
-## 4. Audio take lanes
+**Estimate.** 4–6 days for file and plugin tags in Lemon Studio's own store; reading FL's plugin database tags adds
+2–3 days of format work and measurement. No project-file change, so `.flp` and `.lemon` files stay untouched.
+
+## 4. Merging audio clips beyond adjacent slices
+
+**Today.** `playlist_merge::merge_audio` (Edit ▸ Merge audio clips) merges selected audio clips that are adjacent in
+time and in the sample, on one track, with the same source and the same own pitch, pan and reverse, into one clip.
+That covers chopped clips from `clip_chop`. It refuses clips with a gap, different samples or settings, fades/gain
+that differ, and reversed clips, because one clip record cannot hold two fade curves or two source files.
+
+**Design.** The general operation is a render, not a clip-record edit:
+
+1. Use the existing `Tools ▸ Consolidate arranger selection` render path (`playlist::consolidate`), which already
+   plays the selection through the engine (hosted plugins included) and writes a WAV.
+2. In a new Merge mode, replace the selected source clips with the rendered clip on their track instead of muting
+   them and putting the render on a free track. One undo step: `Command::SetClips` with the sources gone and the
+   `AddAudioClip` result in place.
+3. Keep the first clip's own pitch/pan/reverse out of the render (Consolidate renders them in), so the new clip has
+   `ClipProps::default`; take the selection's start and length, and ask before writing when the render would be very
+   long.
+
+Code: `playlist_merge.rs` gets the fallback and the message, `playlist.rs` gains a render variant or a flag on the
+existing one, and `playlist_render_done` places the clip. Tests: a mixed-props pair merges to one clip whose samples
+are the two played in order, one undo step brings both back, and a cancelled render changes nothing.
+
+**Estimate.** 2–3 days, mostly the render placement and its undo tests; the export path already exists.
+
+## 5. Audio take lanes
 
 **Today.** Loop recording puts each pass on its own playlist track and groups them under the lead track
 (`os-session/src/loop_takes.rs`, `track_rec.rs`, `track_rec_ui.rs` `loop_passes_become_grouped_takes`). There is no
@@ -127,7 +163,7 @@ a view plus an edit model:
 **Estimate.** 7–10 days: the lane view and the comp rule 4–5, slicing/promotion 2–3, and the playlist's existing
 clip edit commands need a "which lane" dimension through undo (the part that touches the most files).
 
-## 5. Not estimated here
+## 6. Not estimated here
 
 Patcher's graph editor, the pitch-correction and stem-separation tools, scripting (Control builder, Script output),
 Audio Units hosting and the 32-bit CLAP/VST3 bridge are each a project of their own; `alpha-checklist.md` already

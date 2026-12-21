@@ -65,7 +65,8 @@ sixteen effects and the Tesla audio editor; these are the gaps a project made in
 - [x] **Vocoder (Vocodex).** Lemon Vocoder plays projects' Vocodex slots, with the carrier or the voice from another
   track through its sidechain input; the original's built-in synth carrier isn't played yet
 - [x] **Peak Controller.** Common for sidechain pumping in projects. Lemon Peak Controller plays projects' Fruity Peak
-  Controller slots and the engine plays their controller links (mixer and plugin targets, formulas)
+  Controller slots and the engine plays their controller links (mixer and plugin targets, formulas); the Remote
+  control box's Internal controller makes links from the project's Peak and Formula Controller outputs too
 - [x] **Formula Controller.** Lemon Formula Controller plays projects' Fruity Formula Controller slots, with the
   original's formula language, and their controller links drive linked controls as the Peak Controller's do
 - [x] **Patcher.** Slice 1 on 2026-10-30: the mixer slot menu's Patcherize and Patcherize all (Wrap in container,
@@ -192,7 +193,7 @@ Greyed-out controls and partial features. These can land alongside the blockers.
 - [x] **Browser: Favorites, the plugin database and Browser find.** A Favorite check in the row menus of files and
   plugins, starred rows and the Favorites tab; the Plugin database by category, and Installed by format; search finds
   files in closed folders through a folder index (Enable indexing, Re-index, Expand folders). Tags and the "New"
-  folder come later
+  folder come later (the tags design is in [after-the-alpha.md](after-the-alpha.md) §3)
 - [x] **JACK on Linux.** Settings > Audio ▸ Mode ▸ JACK plays as a client of the JACK server (cpal's JACK host, libjack
   loaded at run time; building needs the JACK development files). Not yet tried against a running JACK server
   (2026-10-30)
@@ -213,14 +214,15 @@ the alpha; the larger gaps it found are on the roadmap.
   Delete, Locate); the clip's targets are added from the controls moved while Add is on
 - [x] **FL plugins with no Lemon version are reported.** Their channels play silent and their slots pass dry, and the
   missing-files box lists them as "(no Lemon version)" (`fl_plugins_without_a_lemon_version_are_reported`)
-- [ ] **Export's Resampling choice doesn't reach Lemon Sampler channels.** Only the engine's own voices and the
-  converter after the mix use it
+- [x] **Export's Resampling choice reaches Lemon Sampler channels.** The export sends its points through the
+  hostlink (10-byte SysEx) to the sampler's resampler, as it does for the engine's own voices and the converter after
+  the mix (`the_export_resampling_choice_reaches_lemon_sampler`)
 
 ## After the alpha
 
 Left out of the alpha on 2026-11-02; each stays open here until it is done. Designs and estimates for the larger ones
-(the Release lane, the Misc tab's arpeggiator / echo / gate / shift / tracking, export resampling into Lemon Sampler,
-audio take lanes) are in [after-the-alpha.md](after-the-alpha.md).
+(the Release lane, the Misc tab's arpeggiator / echo / gate / shift / tracking, browser tags, merging audio clips
+beyond adjacent slices, audio take lanes) are in [after-the-alpha.md](after-the-alpha.md).
 
 - [ ] **The other engine pages.** The arpeggiator with the chords file, echo delay, tracking, gate time, time shift
   and the time law (`audio/channel-misc.md` in the specs), glides on all five levels for hosted instruments

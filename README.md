@@ -102,8 +102,8 @@ yet is kept, not thrown away. This support is still young, so work on copies. Se
 | Area | Status | Still missing |
 |---|:---:|---|
 | Instrument rack | 🚧 | Arpeggiator, echo delay, gate, time shift and tracking |
-| Piano roll | 🚧 | Note colours, sound for release velocity |
-| Arranger | 🚧 | A clip properties window, per-clip pan and merging audio clips |
+| Piano roll | 🚧 | Sound for release velocity |
+| Arranger | 🚧 | Merging audio clips beyond adjacent slices of one sample |
 | Mixer and routing | ✅ | Other mixer layouts |
 | Plugin hosting | ✅ | Audio Units, outputs past a plugin's main stereo pair |
 | Built-in plugins | 🚧 | Some settings of the larger plugins aren't played yet |
